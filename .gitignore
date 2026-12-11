@@ -1,0 +1,38 @@
+# .NET / C#
+bin/
+obj/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+appsettings.Development.json
+appsettings.Production.json
+wwwroot/uploads/
+
+# Angular / Node / SSR
+node_modules/
+dist/
+.angular/
+.nitro/
+.output/
+npm-debug.log*
+yarn-error.log*
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+*.key
+
+# IDEs y Sistema
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
