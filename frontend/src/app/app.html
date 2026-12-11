@@ -1,0 +1,22 @@
+<main class="min-h-screen bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
+  <section class="mx-auto max-w-5xl">
+    <div class="mb-8 flex items-center justify-end gap-2">
+      <button type="button" class="rounded border px-3 py-2 text-sm" (click)="changeLanguage('es')">
+        ES
+      </button>
+      <button type="button" class="rounded border px-3 py-2 text-sm" (click)="changeLanguage('en')">
+        EN
+      </button>
+    </div>
+
+    <div class="rounded-2xl bg-white p-6 shadow-sm sm:p-10">
+      <h1 class="text-3xl font-bold text-slate-900 sm:text-5xl">
+        {{ 'home.title' | transloco }}
+      </h1>
+      <p class="mt-4 max-w-2xl text-base text-slate-600 sm:text-lg">
+        {{ 'home.subtitle' | transloco }}
+      </p>
+    </div>
+  </section>
+</main>
+<router-outlet />
