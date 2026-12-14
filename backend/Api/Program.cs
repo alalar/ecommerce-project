@@ -1,5 +1,6 @@
 using System.Text;
 using Api.Data;
+using Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -10,6 +11,11 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services
+    .AddOptions<CheckoutOptions>()
+    .BindConfiguration(CheckoutOptions.SectionName)
+    .Validate(options => options.PaymentReservationMinutes > 0, "PaymentReservationMinutes must be greater than zero.")
+    .ValidateOnStart();
 
 var databaseProvider = builder.Configuration["DatabaseProvider"] ?? "SQLite";
 var sqliteConnection = builder.Configuration.GetConnectionString("SQLite")
@@ -44,6 +50,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<IShippingQuoteService, ShippingQuoteService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<IPaymentNotificationVerifier, PaymentNotificationVerifier>();
+builder.Services.AddHostedService<OrderReservationCleanupService>();
 
 var app = builder.Build();
 

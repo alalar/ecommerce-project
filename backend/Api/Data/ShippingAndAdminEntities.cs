@@ -43,6 +43,7 @@ public class PaymentLog
     public OrderHeader? OrderHeader { get; set; }
     public string? OrderNumber { get; set; }
     public string PaymentGateway { get; set; } = string.Empty;
+    public string? GatewayEventId { get; set; }
     public string EventType { get; set; } = string.Empty;
     public string? GatewayResponseCode { get; set; }
     public bool IsSuccess { get; set; }

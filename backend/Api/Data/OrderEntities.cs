@@ -23,7 +23,13 @@ public class PaymentMethodTranslation
 public class OrderHeader
 {
     public int Id { get; set; }
+    public int? CustomerId { get; set; }
+    public Customer? RegisteredCustomer { get; set; }
     public string OrderNumber { get; set; } = string.Empty;
+    public string? IdempotencyKey { get; set; }
+    public string? RequestHash { get; set; }
+    public DateTime? ReservationExpiresAtUtc { get; set; }
+    public bool PaymentReviewRequired { get; set; }
     public string? ExternalId { get; set; }
     public string? ExternalId2 { get; set; }
     public DateTime OrderDate { get; set; } = DateTime.UtcNow;
@@ -51,6 +57,12 @@ public class OrderHeader
     public decimal ShippingTotal { get; set; }
     public ICollection<OrderDetail> Details { get; set; } = [];
     public ICollection<PaymentLog> PaymentLogs { get; set; } = [];
+}
+
+public class OrderNumberCounter
+{
+    public int Year { get; set; }
+    public long LastSequence { get; set; }
 }
 
 public class OrderDetail

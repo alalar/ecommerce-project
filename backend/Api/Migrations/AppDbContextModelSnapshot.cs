@@ -64,6 +64,79 @@ namespace Api.Migrations
                     b.ToTable("AdminUsers");
                 });
 
+            modelBuilder.Entity("Api.Data.Customer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("LastLoginAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreferredLanguage")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(5)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("es");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("Customers");
+                });
+
+            modelBuilder.Entity("Api.Data.CustomerAddress", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Alias")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDefaultDelivery")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsDefaultInvoice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("CustomerAddresses");
+                });
+
             modelBuilder.Entity("Api.Data.OrderDetail", b =>
                 {
                     b.Property<int>("Id")
@@ -143,6 +216,9 @@ namespace Api.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValue("EUR");
 
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("DeliveryDate")
                         .HasColumnType("TEXT");
 
@@ -150,6 +226,10 @@ namespace Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ExternalId2")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("LanguageCode")
@@ -162,7 +242,7 @@ namespace Api.Migrations
 
                     b.Property<string>("OrderNumber")
                         .IsRequired()
-                        .HasMaxLength(10)
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("OrderStatus")
@@ -173,7 +253,19 @@ namespace Api.Migrations
                     b.Property<int>("PaymentMethodId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("PaymentReviewRequired")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("PaymentTransactionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReservationExpiresAtUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("ShippingTotal")
@@ -223,6 +315,11 @@ namespace Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
                     b.HasIndex("OrderNumber")
                         .IsUnique();
 
@@ -231,6 +328,20 @@ namespace Api.Migrations
                     b.HasIndex("ShippingZoneId");
 
                     b.ToTable("OrderHeaders");
+                });
+
+            modelBuilder.Entity("Api.Data.OrderNumberCounter", b =>
+                {
+                    b.Property<int>("Year")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("OrderNumberCounters");
                 });
 
             modelBuilder.Entity("Api.Data.PaymentLog", b =>
@@ -247,6 +358,10 @@ namespace Api.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("GatewayEventId")
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("GatewayResponseCode")
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
@@ -258,7 +373,7 @@ namespace Api.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("OrderNumber")
-                        .HasMaxLength(10)
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PaymentGateway")
@@ -273,6 +388,9 @@ namespace Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrderHeaderId");
+
+                    b.HasIndex("PaymentGateway", "GatewayEventId")
+                        .IsUnique();
 
                     b.ToTable("PaymentLogs");
                 });
@@ -766,6 +884,113 @@ namespace Api.Migrations
                     b.ToTable("VatRateTranslations");
                 });
 
+            modelBuilder.Entity("Api.Data.Customer", b =>
+                {
+                    b.OwnsOne("Api.Data.FiscalContactInfo", "FiscalInfo", b1 =>
+                        {
+                            b1.Property<int>("CustomerId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Email")
+                                .IsRequired()
+                                .HasMaxLength(150)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Email2")
+                                .HasMaxLength(150)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("FirstName")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("FullNameOrCompany")
+                                .IsRequired()
+                                .HasMaxLength(150)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("LastName")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Phone")
+                                .HasMaxLength(30)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Phone2")
+                                .HasMaxLength(30)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("VatNumber")
+                                .HasMaxLength(30)
+                                .HasColumnType("TEXT");
+
+                            b1.HasKey("CustomerId");
+
+                            b1.ToTable("Customers");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CustomerId");
+                        });
+
+                    b.Navigation("FiscalInfo")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Api.Data.CustomerAddress", b =>
+                {
+                    b.HasOne("Api.Data.Customer", "Customer")
+                        .WithMany("Addresses")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("Api.Data.AddressInfo", "Address", b1 =>
+                        {
+                            b1.Property<int>("CustomerAddressId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("City")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(2)
+                                .HasColumnType("TEXT")
+                                .HasDefaultValue("ES");
+
+                            b1.Property<string>("PostalCode")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Province")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Street")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("TEXT");
+
+                            b1.HasKey("CustomerAddressId");
+
+                            b1.ToTable("CustomerAddresses");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CustomerAddressId");
+                        });
+
+                    b.Navigation("Address")
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+                });
+
             modelBuilder.Entity("Api.Data.OrderDetail", b =>
                 {
                     b.HasOne("Api.Data.OrderHeader", "OrderHeader")
@@ -787,6 +1012,11 @@ namespace Api.Migrations
 
             modelBuilder.Entity("Api.Data.OrderHeader", b =>
                 {
+                    b.HasOne("Api.Data.Customer", "RegisteredCustomer")
+                        .WithMany("Orders")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Api.Data.PaymentMethod", "PaymentMethod")
                         .WithMany("Orders")
                         .HasForeignKey("PaymentMethodId")
@@ -865,7 +1095,6 @@ namespace Api.Migrations
                                 .HasColumnType("TEXT");
 
                             b1.Property<string>("Phone")
-                                .IsRequired()
                                 .HasMaxLength(30)
                                 .HasColumnType("TEXT");
 
@@ -874,7 +1103,6 @@ namespace Api.Migrations
                                 .HasColumnType("TEXT");
 
                             b1.Property<string>("VatNumber")
-                                .IsRequired()
                                 .HasMaxLength(30)
                                 .HasColumnType("TEXT");
 
@@ -954,7 +1182,6 @@ namespace Api.Migrations
                                 .HasColumnType("TEXT");
 
                             b1.Property<string>("Phone")
-                                .IsRequired()
                                 .HasMaxLength(30)
                                 .HasColumnType("TEXT");
 
@@ -963,7 +1190,6 @@ namespace Api.Migrations
                                 .HasColumnType("TEXT");
 
                             b1.Property<string>("VatNumber")
-                                .IsRequired()
                                 .HasMaxLength(30)
                                 .HasColumnType("TEXT");
 
@@ -1029,6 +1255,8 @@ namespace Api.Migrations
                         .IsRequired();
 
                     b.Navigation("PaymentMethod");
+
+                    b.Navigation("RegisteredCustomer");
 
                     b.Navigation("ShippingZone");
                 });
@@ -1164,6 +1392,13 @@ namespace Api.Migrations
                         .IsRequired();
 
                     b.Navigation("VatRate");
+                });
+
+            modelBuilder.Entity("Api.Data.Customer", b =>
+                {
+                    b.Navigation("Addresses");
+
+                    b.Navigation("Orders");
                 });
 
             modelBuilder.Entity("Api.Data.OrderHeader", b =>
