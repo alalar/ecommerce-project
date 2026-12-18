@@ -1,0 +1,136 @@
+<section class="mx-auto max-w-[90rem]">
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="text-sm font-semibold uppercase tracking-[0.14em] text-amber-800">{{ 'admin.orders.eyebrow' | transloco }}</p>
+      <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-950">{{ 'admin.orders.title' | transloco }}</h1>
+      <p class="mt-2 text-slate-600">{{ 'admin.orders.subtitle' | transloco }}</p>
+    </div>
+    <p class="text-sm font-medium text-slate-500">{{ 'admin.records' | transloco }}: {{ totalCount() }}</p>
+  </header>
+
+  <form class="mt-6 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-4" (submit)="$event.preventDefault(); load(1)">
+    <label class="text-sm font-medium text-slate-700">
+      {{ 'admin.orders.orderNumber' | transloco }}
+      <input [value]="orderNumber()" (input)="setOrderNumber($event)" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 font-normal" />
+    </label>
+    <label class="text-sm font-medium text-slate-700">
+      {{ 'admin.orders.customerEmail' | transloco }}
+      <input type="email" [value]="customerEmail()" (input)="setCustomerEmail($event)" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 font-normal" />
+    </label>
+    <label class="text-sm font-medium text-slate-700">
+      {{ 'admin.orders.status' | transloco }}
+      <select [value]="orderStatus()" (change)="setOrderStatus($event)" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-normal">
+        <option value="">{{ 'admin.filters.all' | transloco }}</option>
+        @for (status of ['PendingPayment', 'Paid', 'Processing', 'Shipped', 'Delivered', 'Cancelled']; track status) {
+          <option [value]="status">{{ ('admin.status.' + status) | transloco }}</option>
+        }
+      </select>
+    </label>
+    <button class="min-h-11 self-end rounded-lg bg-slate-900 px-4 font-semibold text-white hover:bg-slate-700" type="submit">
+      {{ 'admin.filters.search' | transloco }}
+    </button>
+  </form>
+
+  @if (errorKey()) {
+    <p class="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900" role="alert">{{ errorKey()! | transloco }}</p>
+  }
+  @if (loading()) {
+    <p class="mt-5 rounded-xl border border-slate-200 bg-white p-5 text-slate-600" role="status">{{ 'admin.loading' | transloco }}</p>
+  } @else {
+    <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <table class="w-full min-w-[54rem] text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">{{ 'admin.orders.orderNumber' | transloco }}</th>
+            <th class="px-4 py-3">{{ 'admin.orders.date' | transloco }}</th>
+            <th class="px-4 py-3">{{ 'admin.orders.status' | transloco }}</th>
+            <th class="px-4 py-3">{{ 'admin.orders.payment' | transloco }}</th>
+            <th class="px-4 py-3 text-right">{{ 'admin.orders.total' | transloco }}</th>
+            <th class="px-4 py-3"><span class="sr-only">{{ 'admin.orders.open' | transloco }}</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          @for (order of orders(); track order.id) {
+            <tr class="hover:bg-slate-50">
+              <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">{{ order.orderNumber }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ order.orderDateUtc | date: 'medium' }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{{ ('admin.status.' + order.orderStatus) | transloco }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{{ order.paymentMethodCode }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-right font-semibold">{{ order.total | currency: order.currency }}</td>
+              <td class="px-4 py-3 text-right">
+                <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3 font-medium hover:bg-slate-100" (click)="openOrder(order)">
+                  {{ 'admin.orders.open' | transloco }}
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">{{ 'admin.orders.empty' | transloco }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-4 flex items-center justify-between">
+      <button type="button" [disabled]="page() <= 1" class="min-h-11 rounded-lg border border-slate-300 px-4 font-medium disabled:opacity-50" (click)="load(page() - 1)">{{ 'admin.pagination.previous' | transloco }}</button>
+      <span class="text-sm text-slate-600">{{ 'admin.pagination.page' | transloco }} {{ page() }} / {{ pageCount }}</span>
+      <button type="button" [disabled]="page() >= pageCount" class="min-h-11 rounded-lg border border-slate-300 px-4 font-medium disabled:opacity-50" (click)="load(page() + 1)">{{ 'admin.pagination.next' | transloco }}</button>
+    </div>
+  }
+
+  @if (detailLoading()) {
+    <p class="mt-6 rounded-xl border border-slate-200 bg-white p-5 text-slate-600" role="status">{{ 'admin.loading' | transloco }}</p>
+  }
+  @if (detailError()) {
+    <p class="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900" role="alert">{{ 'admin.orders.detailFailed' | transloco }}</p>
+  }
+  @if (selectedOrder(); as order) {
+    <section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p class="text-sm font-semibold uppercase tracking-wide text-amber-800">{{ 'admin.orders.detail' | transloco }}</p>
+          <h2 class="mt-1 text-xl font-semibold text-slate-950">{{ order.orderNumber }}</h2>
+          <p class="mt-1 text-sm text-slate-600">{{ order.customer.fullNameOrCompany }} · {{ order.customer.email }}</p>
+        </div>
+        <button type="button" class="min-h-11 rounded-lg border border-slate-300 px-4 font-medium" (click)="selectedOrder.set(null)">{{ 'admin.close' | transloco }}</button>
+      </div>
+      @if (order.paymentReviewRequired) {
+        <p class="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="alert">{{ 'admin.orders.paymentReview' | transloco }}</p>
+      }
+      <div class="mt-5 grid gap-5 lg:grid-cols-3">
+        <div>
+          <h3 class="font-semibold">{{ 'admin.orders.deliveryAddress' | transloco }}</h3>
+          <p class="mt-2 text-sm leading-6 text-slate-600">{{ order.deliveryAddress.street }}<br />{{ order.deliveryAddress.postalCode }} {{ order.deliveryAddress.city }}<br />{{ order.deliveryAddress.province }}, {{ order.deliveryAddress.countryCode }}</p>
+        </div>
+        <div>
+          <h3 class="font-semibold">{{ 'admin.orders.lines' | transloco }}</h3>
+          <ul class="mt-2 space-y-2 text-sm text-slate-600">
+            @for (line of order.lines; track line.productId) {
+              <li class="flex justify-between gap-3"><span>{{ line.productName }} × {{ line.quantity }}</span><span class="whitespace-nowrap">{{ line.total | currency: order.currency }}</span></li>
+            }
+          </ul>
+        </div>
+        <div>
+          <h3 class="font-semibold">{{ 'admin.orders.totals' | transloco }}</h3>
+          <dl class="mt-2 space-y-2 text-sm">
+            <div class="flex justify-between gap-3"><dt>{{ 'admin.orders.net' | transloco }}</dt><dd>{{ order.totalNet | currency: order.currency }}</dd></div>
+            <div class="flex justify-between gap-3"><dt>{{ 'admin.orders.tax' | transloco }}</dt><dd>{{ order.totalTax | currency: order.currency }}</dd></div>
+            <div class="flex justify-between gap-3"><dt>{{ 'admin.orders.shipping' | transloco }}</dt><dd>{{ order.shippingTotal | currency: order.currency }}</dd></div>
+            <div class="flex justify-between gap-3 border-t border-slate-200 pt-2 font-semibold"><dt>{{ 'admin.orders.total' | transloco }}</dt><dd>{{ order.total | currency: order.currency }}</dd></div>
+          </dl>
+        </div>
+      </div>
+      @if (statusAfter(order.orderStatus)) {
+        <div class="mt-6 flex flex-wrap items-end gap-3 border-t border-slate-200 pt-5">
+          <label class="min-w-56 text-sm font-medium text-slate-700">
+            {{ 'admin.orders.nextStatus' | transloco }}
+            <select [value]="nextStatus()" (change)="setNextStatus($event)" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3">
+              <option [value]="statusAfter(order.orderStatus)">{{ ('admin.status.' + statusAfter(order.orderStatus)) | transloco }}</option>
+            </select>
+          </label>
+          <button type="button" [disabled]="savingStatus()" class="min-h-11 rounded-lg bg-slate-900 px-4 font-semibold text-white disabled:opacity-50" (click)="updateStatus()">
+            {{ (savingStatus() ? 'admin.saving' : 'admin.orders.updateStatus') | transloco }}
+          </button>
+        </div>
+      }
+    </section>
+  }
+</section>

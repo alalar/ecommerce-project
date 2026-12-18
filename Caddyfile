@@ -1,0 +1,6 @@
+{$CADDY_DOMAIN:localhost} {
+    reverse_proxy /api/* backend:8080
+    reverse_proxy /scalar/* backend:8080
+    reverse_proxy /openapi/* backend:8080
+    reverse_proxy frontend:4000
+}

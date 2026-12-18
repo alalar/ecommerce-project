@@ -1,0 +1,188 @@
+<section class="mx-auto max-w-[90rem]">
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="text-sm font-semibold uppercase tracking-[0.14em] text-amber-800">{{ 'admin.catalog.eyebrow' | transloco }}</p>
+      <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-950">{{ 'admin.catalog.title' | transloco }}</h1>
+      <p class="mt-2 text-slate-600">{{ 'admin.catalog.subtitle' | transloco }}</p>
+    </div>
+    <button type="button" class="min-h-11 rounded-lg bg-slate-900 px-4 font-semibold text-white hover:bg-slate-700" (click)="startNew()">
+      {{ 'admin.catalog.newProduct' | transloco }}
+    </button>
+  </header>
+
+  @if (errorKey()) {
+    <p class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900" role="alert">{{ errorKey()! | transloco }}</p>
+  }
+  @if (loading()) {
+    <p class="mt-5 rounded-xl border border-slate-200 bg-white p-5 text-slate-600" role="status">{{ 'admin.loading' | transloco }}</p>
+  } @else {
+    <div class="mt-6 grid items-start gap-6 2xl:grid-cols-[minmax(0,1.35fr)_minmax(32rem,0.9fr)]">
+      <section class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+          <h2 class="font-semibold text-slate-950">{{ 'admin.catalog.products' | transloco }} <span class="ml-1 text-slate-500">({{ products().length }})</span></h2>
+          <input
+            [value]="search()"
+            (input)="setSearch($event)"
+            [placeholder]="'admin.catalog.search' | transloco"
+            class="min-h-10 w-full max-w-xs rounded-lg border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[50rem] text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-4 py-3">{{ 'admin.catalog.sku' | transloco }}</th>
+                <th class="px-4 py-3">{{ 'admin.catalog.productName' | transloco }}</th>
+                <th class="px-4 py-3 text-right">{{ 'admin.catalog.price' | transloco }}</th>
+                <th class="px-4 py-3 text-right">{{ 'admin.catalog.stock' | transloco }}</th>
+                <th class="px-4 py-3">{{ 'admin.catalog.status' | transloco }}</th>
+                <th class="px-4 py-3"><span class="sr-only">{{ 'admin.catalog.actions' | transloco }}</span></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (product of filteredProducts; track product.id) {
+                <tr [class.bg-amber-50]="selectedId() === product.id">
+                  <td class="whitespace-nowrap px-4 py-3 font-semibold">{{ product.sku }}</td>
+                  <td class="px-4 py-3">{{ productName(product, 'es') }}</td>
+                  <td class="whitespace-nowrap px-4 py-3 text-right">{{ product.price | currency: 'EUR' }}</td>
+                  <td class="px-4 py-3 text-right">{{ product.stockQuantity }}</td>
+                  <td class="px-4 py-3">{{ (product.isActive ? 'admin.active' : 'admin.inactive') | transloco }}</td>
+                  <td class="whitespace-nowrap px-4 py-3 text-right">
+                    <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3 font-medium hover:bg-slate-100" (click)="edit(product)">{{ 'admin.edit' | transloco }}</button>
+                    @if (confirmDeactivateId() === product.id) {
+                      <button type="button" class="ml-2 min-h-10 rounded-lg bg-red-700 px-3 font-semibold text-white" [disabled]="saving()" (click)="deactivate(product)">{{ 'admin.confirm' | transloco }}</button>
+                      <button type="button" class="ml-1 min-h-10 rounded-lg border border-slate-300 px-2" (click)="confirmDeactivateId.set(null)">{{ 'admin.cancel' | transloco }}</button>
+                    } @else if (product.isActive) {
+                      <button type="button" class="ml-2 min-h-10 rounded-lg border border-red-200 px-3 font-medium text-red-800 hover:bg-red-50" (click)="confirmDeactivateId.set(product.id)">{{ 'admin.deactivate' | transloco }}</button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="6" class="px-4 py-10 text-center text-slate-500">{{ 'admin.catalog.empty' | transloco }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <form class="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" #productForm="ngForm" (ngSubmit)="save()">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold text-slate-950">{{ (selectedId() ? 'admin.catalog.editProduct' : 'admin.catalog.createProduct') | transloco }}</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ 'admin.catalog.priceIncludesTax' | transloco }}</p>
+          </div>
+          @if (selectedId()) {
+            <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium" (click)="startNew()">{{ 'admin.catalog.newProduct' | transloco }}</button>
+          }
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-2">
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.sku' | transloco }}
+            <input name="sku" required minlength="2" maxlength="50" pattern="[A-Za-z0-9_-]{2,50}" [(ngModel)]="form.sku" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 uppercase" />
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.slug' | transloco }}
+            <input name="slug" required maxlength="150" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" [(ngModel)]="form.urlSlug" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.price' | transloco }}
+            <input name="price" type="number" min="0" step="0.01" required [(ngModel)]="form.price" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.stock' | transloco }}
+            <input name="stock" type="number" min="0" step="1" required [(ngModel)]="form.stockQuantity" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.category' | transloco }}
+            <select name="category" required [(ngModel)]="form.productCategoryId" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3">
+              <option [ngValue]="0" disabled>{{ 'admin.catalog.chooseCategory' | transloco }}</option>
+              @for (category of categories(); track category.id) {
+                <option [ngValue]="category.id" [disabled]="!category.isActive">{{ categoryName(category) }}</option>
+              }
+            </select>
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.vatRate' | transloco }}
+            <select name="vatRate" required [(ngModel)]="form.vatRateId" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3">
+              <option [ngValue]="0" disabled>{{ 'admin.catalog.chooseVatRate' | transloco }}</option>
+              @for (vat of vatRates(); track vat.id) {
+                <option [ngValue]="vat.id" [disabled]="!vat.isActive">{{ vat.percentage }}%</option>
+              }
+            </select>
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.salesUnit' | transloco }}
+            <select name="salesUnit" required [(ngModel)]="form.salesUnitId" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3">
+              <option [ngValue]="0" disabled>{{ 'admin.catalog.chooseSalesUnit' | transloco }}</option>
+              @for (unit of salesUnits(); track unit.id) {
+                <option [ngValue]="unit.id" [disabled]="!unit.isActive">{{ salesUnitName(unit) }}</option>
+              }
+            </select>
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.coverage' | transloco }}
+            <input name="coverage" type="number" min="0.0001" step="0.0001" [(ngModel)]="form.coveragePerUnit" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.weight' | transloco }}
+            <input name="weight" type="number" min="0" step="0.001" [(ngModel)]="form.weightKg" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.upc' | transloco }}
+            <input name="upc" maxlength="50" [(ngModel)]="form.upc" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+          <label class="text-sm font-medium text-slate-700">{{ 'admin.catalog.ean' | transloco }}
+            <input name="ean" maxlength="50" [(ngModel)]="form.ean" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+          <label class="text-sm font-medium text-slate-700 md:col-span-2">{{ 'admin.catalog.externalId' | transloco }}
+            <input name="externalId" maxlength="100" [(ngModel)]="form.externalId" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+          </label>
+        </div>
+
+        <fieldset class="rounded-lg border border-slate-200 p-4">
+          <legend class="px-1 text-sm font-semibold text-slate-800">{{ 'admin.catalog.dimensions' | transloco }}</legend>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <label class="text-sm text-slate-700">{{ 'admin.catalog.length' | transloco }}<input name="length" type="number" min="0" step="0.01" [(ngModel)]="form.lengthCm" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+            <label class="text-sm text-slate-700">{{ 'admin.catalog.width' | transloco }}<input name="width" type="number" min="0" step="0.01" [(ngModel)]="form.widthCm" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+            <label class="text-sm text-slate-700">{{ 'admin.catalog.height' | transloco }}<input name="height" type="number" min="0" step="0.01" [(ngModel)]="form.heightCm" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="rounded-lg border border-slate-200 p-4">
+          <legend class="px-1 text-sm font-semibold text-slate-800">{{ 'admin.catalog.translations' | transloco }}</legend>
+          <div class="grid gap-4 xl:grid-cols-2">
+            <div class="space-y-3">
+              <h3 class="text-sm font-semibold">{{ 'admin.languageSpanish' | transloco }}</h3>
+              <input name="nameEs" required maxlength="200" [placeholder]="'admin.catalog.productName' | transloco" [(ngModel)]="form.nameEs" class="min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+              <textarea name="descriptionEs" required rows="3" [placeholder]="'admin.catalog.description' | transloco" [(ngModel)]="form.descriptionEs" class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+            </div>
+            <div class="space-y-3">
+              <h3 class="text-sm font-semibold">{{ 'admin.languageEnglish' | transloco }}</h3>
+              <input name="nameEn" required maxlength="200" [placeholder]="'admin.catalog.productName' | transloco" [(ngModel)]="form.nameEn" class="min-h-11 w-full rounded-lg border border-slate-300 px-3" />
+              <textarea name="descriptionEn" required rows="3" [placeholder]="'admin.catalog.description' | transloco" [(ngModel)]="form.descriptionEn" class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="space-y-3 rounded-lg border border-slate-200 p-4">
+          <legend class="px-1 text-sm font-semibold text-slate-800">{{ 'admin.catalog.images' | transloco }}</legend>
+          @for (image of form.images; track $index) {
+            <div class="grid items-end gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+              <label class="text-sm text-slate-700 sm:col-span-2">{{ 'admin.catalog.imageUrl' | transloco }}<input [name]="'imageUrl' + $index" type="url" required maxlength="500" [(ngModel)]="image.imageUrl" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="text-sm text-slate-700">{{ 'admin.catalog.imageAlt' | transloco }}<input [name]="'imageAlt' + $index" maxlength="200" [(ngModel)]="image.altText" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <div class="flex items-center justify-between gap-3">
+                <label class="flex min-h-11 items-center gap-2 text-sm text-slate-700"><input type="radio" name="mainImage" [checked]="image.isMain" (change)="setMainImage($index)" class="accent-slate-900" />{{ 'admin.catalog.mainImage' | transloco }}</label>
+                <button type="button" class="min-h-10 rounded-lg border border-red-200 px-3 text-sm text-red-800" (click)="removeImage($index)">{{ 'admin.catalog.removeImage' | transloco }}</button>
+              </div>
+            </div>
+          } @empty {
+            <p class="text-sm text-slate-500">{{ 'admin.catalog.noImages' | transloco }}</p>
+          }
+          <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-semibold" (click)="addImage()">{{ 'admin.catalog.addImage' | transloco }}</button>
+        </fieldset>
+
+        <label class="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700">
+          <input type="checkbox" name="isActive" [(ngModel)]="form.isActive" class="h-4 w-4 accent-slate-900" />
+          {{ 'admin.active' | transloco }}
+        </label>
+        <div class="flex flex-wrap gap-3">
+          <button type="submit" [disabled]="productForm.invalid || saving()" class="min-h-11 rounded-lg bg-slate-900 px-5 font-semibold text-white disabled:opacity-50">
+            {{ (saving() ? 'admin.saving' : 'admin.save') | transloco }}
+          </button>
+          <button type="button" class="min-h-11 rounded-lg border border-slate-300 px-5 font-semibold text-slate-700" (click)="startNew()">{{ 'admin.resetForm' | transloco }}</button>
+        </div>
+      </form>
+    </div>
+  }
+</section>

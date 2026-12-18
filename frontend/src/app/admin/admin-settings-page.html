@@ -1,0 +1,227 @@
+<section class="mx-auto max-w-[90rem]">
+  <header>
+    <p class="text-sm font-semibold uppercase tracking-[0.14em] text-amber-800">{{ 'admin.settings.eyebrow' | transloco }}</p>
+    <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-950">{{ 'admin.settings.title' | transloco }}</h1>
+    <p class="mt-2 max-w-3xl text-slate-600">{{ 'admin.settings.subtitle' | transloco }}</p>
+  </header>
+
+  <nav class="mt-6 flex gap-2 overflow-x-auto border-b border-slate-300 pb-2" [attr.aria-label]="'admin.settings.tabsLabel' | transloco">
+    @for (item of tabs; track item.key) {
+      <button
+        type="button"
+        class="min-h-11 shrink-0 rounded-t-lg px-4 text-sm font-semibold"
+        [class.bg-slate-900]="tab() === item.key"
+        [class.text-white]="tab() === item.key"
+        [class.text-slate-700]="tab() !== item.key"
+        [attr.aria-pressed]="tab() === item.key"
+        (click)="selectTab(item.key)"
+      >
+        {{ item.label | transloco }}
+      </button>
+    }
+  </nav>
+
+  @if (errorKey()) {
+    <p class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900" role="alert">{{ errorKey()! | transloco }}</p>
+  }
+  @if (loading()) {
+    <p class="mt-5 rounded-xl border border-slate-200 bg-white p-5 text-slate-600" role="status">{{ 'admin.loading' | transloco }}</p>
+  } @else {
+    <div class="mt-6 grid items-start gap-6 2xl:grid-cols-[minmax(0,1.15fr)_minmax(30rem,0.85fr)]">
+      <section class="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex items-center justify-between border-b border-slate-200 p-4">
+          <h2 class="font-semibold text-slate-950">{{ 'admin.settings.records' | transloco }}</h2>
+          <button type="button" class="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white" (click)="startNew()">{{ 'admin.settings.newRecord' | transloco }}</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[36rem] text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-4 py-3">{{ 'admin.settings.identifier' | transloco }}</th>
+                <th class="px-4 py-3">{{ 'admin.settings.name' | transloco }}</th>
+                <th class="px-4 py-3">{{ 'admin.settings.state' | transloco }}</th>
+                <th class="px-4 py-3"><span class="sr-only">{{ 'admin.settings.actions' | transloco }}</span></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @switch (tab()) {
+                @case ('categories') {
+                  @for (item of categories(); track item.id) {
+                    <tr [class.bg-amber-50]="selectedId() === item.id">
+                      <td class="px-4 py-3 font-semibold">{{ item.urlSlug }}</td>
+                      <td class="px-4 py-3">{{ itemName(item) }}</td>
+                      <td class="px-4 py-3">{{ (item.isActive ? 'admin.active' : 'admin.inactive') | transloco }}</td>
+                      <td class="whitespace-nowrap px-4 py-3 text-right">
+                        <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3" (click)="editCategory(item)">{{ 'admin.edit' | transloco }}</button>
+                        @if (confirmDeactivateId() === item.id) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg bg-red-700 px-3 font-semibold text-white" (click)="deactivate(item.id)">{{ 'admin.confirm' | transloco }}</button>
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border px-2" (click)="confirmDeactivateId.set(null)">{{ 'admin.cancel' | transloco }}</button>
+                        } @else if (item.isActive) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border border-red-200 px-3 text-red-800" (click)="confirmDeactivateId.set(item.id)">{{ 'admin.deactivate' | transloco }}</button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+                @case ('vat') {
+                  @for (item of vatRates(); track item.id) {
+                    <tr [class.bg-amber-50]="selectedId() === item.id">
+                      <td class="px-4 py-3 font-semibold">{{ item.percentage }}%</td>
+                      <td class="px-4 py-3">{{ item.translations[0]?.description }}</td>
+                      <td class="px-4 py-3">{{ (item.isActive ? 'admin.active' : 'admin.inactive') | transloco }} @if (item.isDefault) { · {{ 'admin.settings.default' | transloco }} }</td>
+                      <td class="whitespace-nowrap px-4 py-3 text-right">
+                        <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3" (click)="editVat(item)">{{ 'admin.edit' | transloco }}</button>
+                        @if (confirmDeactivateId() === item.id) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg bg-red-700 px-3 font-semibold text-white" (click)="deactivate(item.id)">{{ 'admin.confirm' | transloco }}</button>
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border px-2" (click)="confirmDeactivateId.set(null)">{{ 'admin.cancel' | transloco }}</button>
+                        } @else if (item.isActive) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border border-red-200 px-3 text-red-800" (click)="confirmDeactivateId.set(item.id)">{{ 'admin.deactivate' | transloco }}</button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+                @case ('units') {
+                  @for (item of salesUnits(); track item.id) {
+                    <tr [class.bg-amber-50]="selectedId() === item.id">
+                      <td class="px-4 py-3 font-semibold">{{ item.code }}</td>
+                      <td class="px-4 py-3">{{ itemName(item) }}</td>
+                      <td class="px-4 py-3">{{ (item.isActive ? 'admin.active' : 'admin.inactive') | transloco }}</td>
+                      <td class="whitespace-nowrap px-4 py-3 text-right">
+                        <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3" (click)="editUnit(item)">{{ 'admin.edit' | transloco }}</button>
+                        @if (confirmDeactivateId() === item.id) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg bg-red-700 px-3 font-semibold text-white" (click)="deactivate(item.id)">{{ 'admin.confirm' | transloco }}</button>
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border px-2" (click)="confirmDeactivateId.set(null)">{{ 'admin.cancel' | transloco }}</button>
+                        } @else if (item.isActive) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border border-red-200 px-3 text-red-800" (click)="confirmDeactivateId.set(item.id)">{{ 'admin.deactivate' | transloco }}</button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+                @case ('shipping') {
+                  @for (item of shippingZones(); track item.id) {
+                    <tr [class.bg-amber-50]="selectedId() === item.id">
+                      <td class="px-4 py-3 font-semibold">{{ item.code }}</td>
+                      <td class="px-4 py-3">{{ itemName(item) }}</td>
+                      <td class="px-4 py-3">{{ (item.isActive ? 'admin.active' : 'admin.inactive') | transloco }}</td>
+                      <td class="whitespace-nowrap px-4 py-3 text-right">
+                        <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3" (click)="editShipping(item)">{{ 'admin.edit' | transloco }}</button>
+                        @if (confirmDeactivateId() === item.id) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg bg-red-700 px-3 font-semibold text-white" (click)="deactivate(item.id)">{{ 'admin.confirm' | transloco }}</button>
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border px-2" (click)="confirmDeactivateId.set(null)">{{ 'admin.cancel' | transloco }}</button>
+                        } @else if (item.isActive) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border border-red-200 px-3 text-red-800" (click)="confirmDeactivateId.set(item.id)">{{ 'admin.deactivate' | transloco }}</button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+                @case ('payments') {
+                  @for (item of paymentMethods(); track item.id) {
+                    <tr [class.bg-amber-50]="selectedId() === item.id">
+                      <td class="px-4 py-3 font-semibold">{{ item.code }}</td>
+                      <td class="px-4 py-3">{{ itemName(item) }}</td>
+                      <td class="px-4 py-3">{{ (item.isActive ? 'admin.active' : 'admin.inactive') | transloco }}</td>
+                      <td class="whitespace-nowrap px-4 py-3 text-right">
+                        <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3" (click)="editPayment(item)">{{ 'admin.edit' | transloco }}</button>
+                        @if (confirmDeactivateId() === item.id) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg bg-red-700 px-3 font-semibold text-white" (click)="deactivate(item.id)">{{ 'admin.confirm' | transloco }}</button>
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border px-2" (click)="confirmDeactivateId.set(null)">{{ 'admin.cancel' | transloco }}</button>
+                        } @else if (item.isActive) {
+                          <button type="button" class="ml-1 min-h-10 rounded-lg border border-red-200 px-3 text-red-800" (click)="confirmDeactivateId.set(item.id)">{{ 'admin.deactivate' | transloco }}</button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <form class="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" #settingsForm="ngForm" (ngSubmit)="save()">
+        <div class="flex items-start justify-between gap-3">
+          <h2 class="text-lg font-semibold text-slate-950">{{ (selectedId() ? 'admin.settings.editRecord' : 'admin.settings.newRecord') | transloco }}</h2>
+          @if (selectedId()) {
+            <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium" (click)="startNew()">{{ 'admin.settings.newRecord' | transloco }}</button>
+          }
+        </div>
+
+        @switch (tab()) {
+          @case ('categories') {
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="text-sm font-medium text-slate-700 sm:col-span-2">{{ 'admin.settings.slug' | transloco }}<input name="slug" required maxlength="150" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" [(ngModel)]="form.slug" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.displayOrder' | transloco }}<input name="displayOrder" type="number" min="0" [(ngModel)]="form.displayOrder" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+            </div>
+            <fieldset class="grid gap-4 rounded-lg border border-slate-200 p-4 xl:grid-cols-2">
+              <legend class="px-1 text-sm font-semibold">{{ 'admin.catalog.translations' | transloco }}</legend>
+              <div class="space-y-3"><h3 class="text-sm font-semibold">{{ 'admin.languageSpanish' | transloco }}</h3><input name="categoryNameEs" required maxlength="100" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEs" class="min-h-11 w-full rounded-lg border px-3" /><textarea name="categoryDescriptionEs" required maxlength="500" rows="3" [placeholder]="'admin.settings.description' | transloco" [(ngModel)]="form.descriptionEs" class="w-full rounded-lg border px-3 py-2"></textarea></div>
+              <div class="space-y-3"><h3 class="text-sm font-semibold">{{ 'admin.languageEnglish' | transloco }}</h3><input name="categoryNameEn" required maxlength="100" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEn" class="min-h-11 w-full rounded-lg border px-3" /><textarea name="categoryDescriptionEn" required maxlength="500" rows="3" [placeholder]="'admin.settings.description' | transloco" [(ngModel)]="form.descriptionEn" class="w-full rounded-lg border px-3 py-2"></textarea></div>
+            </fieldset>
+          }
+          @case ('vat') {
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.percentage' | transloco }}<input name="percentage" type="number" min="0" max="100" step="0.01" required [(ngModel)]="form.percentage" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="flex min-h-11 items-center gap-2 self-end text-sm font-medium text-slate-700"><input type="checkbox" name="isDefault" [(ngModel)]="form.isDefault" class="h-4 w-4 accent-slate-900" />{{ 'admin.settings.defaultVat' | transloco }}</label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageSpanish' | transloco }}<input name="vatDescriptionEs" required maxlength="150" [(ngModel)]="form.descriptionEs" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageEnglish' | transloco }}<input name="vatDescriptionEn" required maxlength="150" [(ngModel)]="form.descriptionEn" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+            </div>
+          }
+          @case ('units') {
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="text-sm font-medium text-slate-700 sm:col-span-2">{{ 'admin.settings.code' | transloco }}<input name="unitCode" required maxlength="20" pattern="[A-Z0-9_-]+" [(ngModel)]="form.code" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 uppercase" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageSpanish' | transloco }}<input name="unitNameEs" required maxlength="50" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEs" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /><input name="unitShortEs" required maxlength="15" [placeholder]="'admin.settings.shortName' | transloco" [(ngModel)]="form.shortNameEs" class="mt-2 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageEnglish' | transloco }}<input name="unitNameEn" required maxlength="50" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEn" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /><input name="unitShortEn" required maxlength="15" [placeholder]="'admin.settings.shortName' | transloco" [(ngModel)]="form.shortNameEn" class="mt-2 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+            </div>
+          }
+          @case ('shipping') {
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.code' | transloco }}<input name="zoneCode" required maxlength="20" pattern="[A-Z0-9_-]+" [(ngModel)]="form.code" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 uppercase" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.countries' | transloco }}<input name="countries" required pattern="[A-Za-z]{2}(?:,[A-Za-z]{2})*" [(ngModel)]="form.countryCodes" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 uppercase" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.postalPrefixes' | transloco }}<input name="prefixes" [(ngModel)]="form.postalCodePrefixes" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /><span class="mt-1 block text-xs font-normal text-slate-500">{{ 'admin.settings.prefixesHint' | transloco }}</span></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.freeShippingThreshold' | transloco }}<input name="threshold" type="number" min="0" step="0.01" [(ngModel)]="form.freeShippingThreshold" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageSpanish' | transloco }}<input name="zoneNameEs" required maxlength="100" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEs" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /><input name="zoneDeliveryEs" maxlength="100" [placeholder]="'admin.settings.deliveryEstimate' | transloco" [(ngModel)]="form.deliveryEs" class="mt-2 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageEnglish' | transloco }}<input name="zoneNameEn" required maxlength="100" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEn" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /><input name="zoneDeliveryEn" maxlength="100" [placeholder]="'admin.settings.deliveryEstimate' | transloco" [(ngModel)]="form.deliveryEn" class="mt-2 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+            </div>
+            <fieldset class="space-y-3 rounded-lg border border-slate-200 p-4">
+              <legend class="px-1 text-sm font-semibold">{{ 'admin.settings.shippingRates' | transloco }}</legend>
+              @for (rate of form.rates; track $index) {
+                <div class="grid items-end gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-3 xl:grid-cols-6">
+                  <label class="text-xs font-medium text-slate-700">{{ 'admin.settings.minWeight' | transloco }}<input [name]="'rateMin' + $index" type="number" min="0" step="0.001" required [(ngModel)]="rate.minWeightKg" class="mt-1 min-h-10 w-full rounded border px-2" /></label>
+                  <label class="text-xs font-medium text-slate-700">{{ 'admin.settings.maxWeight' | transloco }}<input [name]="'rateMax' + $index" type="number" min="0.001" step="0.001" required [(ngModel)]="rate.maxWeightKg" class="mt-1 min-h-10 w-full rounded border px-2" /></label>
+                  <label class="text-xs font-medium text-slate-700">{{ 'admin.settings.price' | transloco }}<input [name]="'ratePrice' + $index" type="number" min="0" step="0.01" required [(ngModel)]="rate.price" class="mt-1 min-h-10 w-full rounded border px-2" /></label>
+                  <label class="text-xs font-medium text-slate-700">{{ 'admin.settings.vatRate' | transloco }}<select [name]="'rateVat' + $index" required [(ngModel)]="rate.vatRateId" class="mt-1 min-h-10 w-full rounded border bg-white px-2">@for (vat of vatRates(); track vat.id) { <option [ngValue]="vat.id" [disabled]="!vat.isActive">{{ vat.percentage }}%</option> }</select></label>
+                  <label class="flex min-h-10 items-center gap-2 text-xs font-medium text-slate-700"><input type="checkbox" [name]="'rateActive' + $index" [(ngModel)]="rate.isActive" class="h-4 w-4 accent-slate-900" />{{ 'admin.active' | transloco }}</label>
+                  <button type="button" class="min-h-10 rounded border border-red-200 px-2 text-sm text-red-800" (click)="removeRate($index)">{{ 'admin.settings.removeRate' | transloco }}</button>
+                </div>
+              }
+              <button type="button" class="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-semibold" (click)="addRate()">{{ 'admin.settings.addRate' | transloco }}</button>
+            </fieldset>
+          }
+          @case ('payments') {
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.code' | transloco }}<input name="paymentCode" required maxlength="20" pattern="[A-Z0-9_-]+" [(ngModel)]="form.code" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 uppercase" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.settings.displayOrder' | transloco }}<input name="paymentOrder" type="number" min="0" [(ngModel)]="form.displayOrder" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageSpanish' | transloco }}<input name="paymentNameEs" required maxlength="100" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEs" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /><textarea name="paymentDescriptionEs" maxlength="250" rows="2" [placeholder]="'admin.settings.description' | transloco" [(ngModel)]="form.descriptionEs" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"></textarea></label>
+              <label class="text-sm font-medium text-slate-700">{{ 'admin.languageEnglish' | transloco }}<input name="paymentNameEn" required maxlength="100" [placeholder]="'admin.settings.name' | transloco" [(ngModel)]="form.nameEn" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3" /><textarea name="paymentDescriptionEn" maxlength="250" rows="2" [placeholder]="'admin.settings.description' | transloco" [(ngModel)]="form.descriptionEn" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"></textarea></label>
+            </div>
+          }
+        }
+
+        <label class="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700">
+          <input type="checkbox" name="active" [(ngModel)]="form.active" class="h-4 w-4 accent-slate-900" />
+          {{ 'admin.active' | transloco }}
+        </label>
+        <p class="text-xs text-slate-500">{{ 'admin.settings.deactivateHint' | transloco }}</p>
+        <div class="flex flex-wrap gap-3">
+          <button type="submit" [disabled]="settingsForm.invalid || saving() || (tab() === 'shipping' && form.rates.length === 0)" class="min-h-11 rounded-lg bg-slate-900 px-5 font-semibold text-white disabled:opacity-50">
+            {{ (saving() ? 'admin.saving' : 'admin.save') | transloco }}
+          </button>
+          <button type="button" class="min-h-11 rounded-lg border border-slate-300 px-5 font-semibold text-slate-700" (click)="startNew()">{{ 'admin.resetForm' | transloco }}</button>
+        </div>
+      </form>
+    </div>
+  }
+</section>
