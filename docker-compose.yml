@@ -7,7 +7,11 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ecommerce} -d ${POSTGRES_DB:-ecommerce}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-ecommerce} -d ${POSTGRES_DB:-ecommerce}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -35,11 +39,15 @@ services:
     depends_on:
       - backend
     environment:
-      PUBLIC_API_URL: ${PUBLIC_API_URL:-https://api.example.com}
+      API_INTERNAL_URL: http://backend:8080
+      NG_ALLOWED_HOSTS: ${CADDY_DOMAIN:-localhost}
+      STORE_CURRENCY: ${Store__Currency:-EUR}
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    environment:
+      CADDY_DOMAIN: ${CADDY_DOMAIN:-localhost}
     ports:
       - "80:80"
       - "443:443"

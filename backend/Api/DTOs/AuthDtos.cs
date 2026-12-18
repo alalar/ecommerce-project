@@ -20,8 +20,8 @@ public sealed class CustomerRegistrationRequestDto
     [Required]
     public FiscalContactDto FiscalInfo { get; set; } = new();
 
-    [Required, RegularExpression("^(es|en)$")]
-    public string PreferredLanguage { get; set; } = "es";
+    [RegularExpression("^(es|en)$")]
+    public string? PreferredLanguage { get; set; }
 }
 
 public sealed class CustomerLoginRequestDto
@@ -65,3 +65,6 @@ public sealed record AuthenticatedUserDto(
     string Email,
     string Role,
     string? FullName);
+
+/// <summary>Contains the request token used to protect cookie-authenticated mutations.</summary>
+public sealed record CsrfTokenDto(string RequestToken);

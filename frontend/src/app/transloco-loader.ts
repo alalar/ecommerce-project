@@ -1,12 +1,12 @@
-import { inject, Injectable } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { Translation, TranslocoLoader } from '@jsverse/transloco';
-import { HttpClient } from '@angular/common/http';
+import { Observable, of } from 'rxjs';
+import english from '../../public/i18n/en.json';
+import spanish from '../../public/i18n/es.json';
 
 @Injectable({ providedIn: 'root' })
-export class TranslocoHttpLoader implements TranslocoLoader {
-  private http = inject(HttpClient);
-
-  getTranslation(lang: string) {
-    return this.http.get<Translation>(`/i18n/${lang}.json`);
+export class TranslocoStaticLoader implements TranslocoLoader {
+  getTranslation(lang: string): Observable<Translation> {
+    return of(lang === 'en' ? english : spanish);
   }
 }

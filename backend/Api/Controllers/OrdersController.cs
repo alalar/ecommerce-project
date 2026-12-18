@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Api.DTOs;
 using Api.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -23,10 +24,15 @@ public sealed class OrdersController(
     {
         try
         {
+            int? customerId = User.IsInRole("Customer") &&
+                              int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var authenticatedCustomerId)
+                ? authenticatedCustomerId
+                : null;
+
             var response = await orderService.CreateAsync(
                 request,
                 idempotencyKey,
-                customerId: null,
+                customerId,
                 cancellationToken);
 
             return CreatedAtAction(

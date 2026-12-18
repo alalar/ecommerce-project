@@ -83,7 +83,7 @@ public sealed record ShippingZoneTranslationDto(
     int Id,
     string LanguageCode,
     string Name,
-    string? EstimatedDeliveryText);
+    string EstimatedDeliveryText);
 
 public sealed record ShippingRateDto(
     int Id,
@@ -113,4 +113,4 @@ public sealed record ShippingQuoteDto(
     decimal ShippingTax,
     decimal ShippingTotal,
     bool IsFreeShipping,
-    string? EstimatedDeliveryText);
+    string EstimatedDeliveryText);

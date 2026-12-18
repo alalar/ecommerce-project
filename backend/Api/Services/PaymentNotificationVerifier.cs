@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Api.Constants;
 using Api.DTOs;
 
 namespace Api.Services;
@@ -95,7 +96,7 @@ public sealed class PaymentNotificationVerifier(
                 "The Redsys notification signature is invalid.");
         }
 
-        if (!Regex.IsMatch(orderNumber, @"^\d{12}$", RegexOptions.CultureInvariant) ||
+        if (!Regex.IsMatch(orderNumber, @"^[A-Z0-9]{12}$", RegexOptions.CultureInvariant) ||
             !long.TryParse(amountText, NumberStyles.None, CultureInfo.InvariantCulture, out var amountInMinorUnits) ||
             amountInMinorUnits < 0 ||
             !int.TryParse(responseCode, NumberStyles.None, CultureInfo.InvariantCulture, out var numericResponse))
@@ -103,7 +104,19 @@ public sealed class PaymentNotificationVerifier(
             throw InvalidNotification();
         }
 
-        var currency = currencyCode == "978" ? "EUR" : currencyCode;
+        var configuredRedsysCurrency = configuration["REDSYS_CURRENCY"] ?? configuration["Redsys:Currency"];
+        var storeCurrency = configuration["Store:Currency"];
+        if (string.IsNullOrWhiteSpace(configuredRedsysCurrency) ||
+            !Regex.IsMatch(configuredRedsysCurrency, "^[0-9]{3}$", RegexOptions.CultureInvariant) ||
+            string.IsNullOrWhiteSpace(storeCurrency) ||
+            !Regex.IsMatch(storeCurrency, "^[A-Z]{3}$", RegexOptions.CultureInvariant))
+        {
+            throw new PaymentVerificationException(
+                PaymentVerificationFailure.ConfigurationUnavailable,
+                "The Redsys currency configuration is invalid.");
+        }
+
+        var currency = currencyCode == configuredRedsysCurrency ? storeCurrency : currencyCode;
         var eventId = string.Join(
             ":",
             orderNumber,
@@ -122,6 +135,7 @@ public sealed class PaymentNotificationVerifier(
             numericResponse is >= 0 and < 100,
             responseCode,
             transactionId,
+            null,
             JsonSerializer.Serialize(notification)));
     }
 
@@ -186,6 +200,7 @@ public sealed class PaymentNotificationVerifier(
         var orderNumber = FindPayPalOrderNumber(resource);
         var (amount, currency) = FindPayPalAmount(resource);
         var transactionId = GetOptionalString(resource, "id");
+        var providerOrderId = FindPayPalProviderOrderId(resource, eventType);
         var responseCode = GetOptionalString(resource, "status");
         var isSuccess = eventType == "PAYMENT.CAPTURE.COMPLETED" &&
                         string.Equals(responseCode, "COMPLETED", StringComparison.OrdinalIgnoreCase);
@@ -203,6 +218,7 @@ public sealed class PaymentNotificationVerifier(
             isSuccess,
             responseCode,
             transactionId,
+            providerOrderId,
             notification.Event.GetRawText());
     }
 
@@ -284,10 +300,18 @@ public sealed class PaymentNotificationVerifier(
 
     private static string FindPayPalOrderNumber(JsonElement resource)
     {
-        var directValue = GetOptionalString(resource, "invoice_id")
-            ?? GetOptionalString(resource, "custom_id");
-        if (!string.IsNullOrWhiteSpace(directValue))
-            return directValue;
+        var customId = GetOptionalString(resource, "custom_id");
+        if (!string.IsNullOrWhiteSpace(customId))
+            return customId;
+
+        var invoiceId = GetOptionalString(resource, "invoice_id");
+        if (invoiceId is not null)
+        {
+            if (Regex.IsMatch(invoiceId, @"^\d{12}$", RegexOptions.CultureInvariant))
+                return invoiceId;
+            if (Regex.IsMatch(invoiceId, @"^\d{12}-\d+$", RegexOptions.CultureInvariant))
+                return invoiceId[..FieldLengths.Order.Number];
+        }
 
         if (resource.TryGetProperty("purchase_units", out var purchaseUnits) &&
             purchaseUnits.ValueKind == JsonValueKind.Array &&
@@ -298,6 +322,23 @@ public sealed class PaymentNotificationVerifier(
         }
 
         throw InvalidNotification();
+    }
+
+    private static string? FindPayPalProviderOrderId(JsonElement resource, string eventType)
+    {
+        if (resource.TryGetProperty("supplementary_data", out var supplementaryData) &&
+            supplementaryData.ValueKind == JsonValueKind.Object &&
+            supplementaryData.TryGetProperty("related_ids", out var relatedIds) &&
+            relatedIds.ValueKind == JsonValueKind.Object)
+        {
+            var relatedOrderId = GetOptionalString(relatedIds, "order_id");
+            if (relatedOrderId is not null)
+                return relatedOrderId;
+        }
+
+        return eventType.StartsWith("CHECKOUT.ORDER.", StringComparison.Ordinal)
+            ? GetOptionalString(resource, "id")
+            : null;
     }
 
     private static (decimal Amount, string Currency) FindPayPalAmount(JsonElement resource)

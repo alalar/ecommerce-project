@@ -14,3 +14,599 @@ GET {{Api_HostAddress}}/api/v1/catalog/products/tarima-roble-natural?languageCod
 Accept: application/json
 
 ###
+
+@adminToken = replace-with-admin-token
+@customerToken = replace-with-customer-token
+@csrfToken = replace-with-request-token
+@categoryId = 1
+@vatRateId = 1
+@salesUnitId = 1
+@productId = 1
+@shippingZoneId = 1
+@paymentMethodId = 1
+@orderNumber = 260000000001
+@payPalOrderId = replace-with-paypal-order-id
+@adminUserId = 1
+@addressId = 1
+@checkoutKey = replace-with-a-unique-checkout-key
+
+### Get a CSRF request token (keep the returned cookies and copy requestToken above)
+GET {{Api_HostAddress}}/api/v1/auth/csrf
+Accept: application/json
+
+### Register a customer
+POST {{Api_HostAddress}}/api/v1/auth/customers/register
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{
+  "email": "customer@example.com",
+  "password": "replace-with-a-secure-password",
+  "fiscalInfo": {
+    "fullNameOrCompany": "Example Customer",
+    "email": "customer@example.com",
+    "phone": "+34600123456"
+  },
+  "preferredLanguage": "es"
+}
+
+### Log in a customer
+POST {{Api_HostAddress}}/api/v1/auth/customers/login
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{
+  "email": "customer@example.com",
+  "password": "replace-with-a-secure-password"
+}
+
+### Log in an admin
+POST {{Api_HostAddress}}/api/v1/auth/admin/login
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{
+  "email": "admin@example.com",
+  "password": "replace-with-admin-password"
+}
+
+### Log out the current cookie-authenticated user
+POST {{Api_HostAddress}}/api/v1/auth/logout
+X-CSRF-TOKEN: {{csrfToken}}
+
+### Get the authenticated customer profile using the HttpOnly session cookie
+GET {{Api_HostAddress}}/api/v1/customers/me
+Accept: application/json
+
+### Get the authenticated customer profile
+GET {{Api_HostAddress}}/api/v1/customers/me
+Authorization: Bearer {{customerToken}}
+Accept: application/json
+
+### Update the authenticated customer profile
+PUT {{Api_HostAddress}}/api/v1/customers/me
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "fiscalInfo": {
+    "fullNameOrCompany": "Example Customer",
+    "email": "customer@example.com",
+    "phone": "+34600123456"
+  },
+  "preferredLanguage": "es"
+}
+
+### List the authenticated customer's addresses
+GET {{Api_HostAddress}}/api/v1/customers/me/addresses
+Authorization: Bearer {{customerToken}}
+Accept: application/json
+
+### Add an address to the authenticated customer's address book
+POST {{Api_HostAddress}}/api/v1/customers/me/addresses
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "alias": "Home",
+  "address": {
+    "street": "Calle Mayor 1",
+    "city": "Madrid",
+    "postalCode": "28013",
+    "province": "Madrid",
+    "countryCode": "ES"
+  },
+  "isDefaultDelivery": true,
+  "isDefaultInvoice": true
+}
+
+### Update an address
+PUT {{Api_HostAddress}}/api/v1/customers/me/addresses/{{addressId}}
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "alias": "Work",
+  "address": {
+    "street": "Calle Mayor 2",
+    "city": "Madrid",
+    "postalCode": "28013",
+    "province": "Madrid",
+    "countryCode": "ES"
+  },
+  "isDefaultDelivery": false,
+  "isDefaultInvoice": false
+}
+
+### Delete an address
+DELETE {{Api_HostAddress}}/api/v1/customers/me/addresses/{{addressId}}
+Authorization: Bearer {{customerToken}}
+
+### Create an order (guest when no session cookie is present)
+POST {{Api_HostAddress}}/api/v1/orders
+Idempotency-Key: {{checkoutKey}}
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{
+  "customer": {
+    "fullNameOrCompany": "Example Customer",
+    "email": "customer@example.com",
+    "phone": "+34600123456"
+  },
+  "invoiceAddress": {
+    "street": "Calle Mayor 1",
+    "city": "Madrid",
+    "postalCode": "28013",
+    "province": "Madrid",
+    "countryCode": "ES"
+  },
+  "deliveryAddress": {
+    "street": "Calle Mayor 1",
+    "city": "Madrid",
+    "postalCode": "28013",
+    "province": "Madrid",
+    "countryCode": "ES"
+  },
+  "paymentMethodId": {{paymentMethodId}},
+  "languageCode": "es",
+  "lines": [
+    { "productId": {{productId}}, "quantity": 1 }
+  ]
+}
+
+### Get a guest order
+GET {{Api_HostAddress}}/api/v1/orders/{{orderNumber}}
+Idempotency-Key: {{checkoutKey}}
+Accept: application/json
+
+### Cancel a pending guest order
+POST {{Api_HostAddress}}/api/v1/orders/{{orderNumber}}/cancel
+Idempotency-Key: {{checkoutKey}}
+X-CSRF-TOKEN: {{csrfToken}}
+
+### Initiate Redsys payment
+POST {{Api_HostAddress}}/api/v1/payments/initiate
+Idempotency-Key: {{orderNumber}}
+Checkout-Idempotency-Key: {{checkoutKey}}
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{
+  "orderNumber": "{{orderNumber}}",
+  "paymentGateway": "REDSYS"
+}
+
+### Initiate PayPal payment
+POST {{Api_HostAddress}}/api/v1/payments/initiate
+Idempotency-Key: {{orderNumber}}
+Checkout-Idempotency-Key: {{checkoutKey}}
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{
+  "orderNumber": "{{orderNumber}}",
+  "paymentGateway": "PAYPAL"
+}
+
+### Capture an approved PayPal order
+POST {{Api_HostAddress}}/api/v1/payments/{{orderNumber}}/paypal/capture
+Idempotency-Key: {{orderNumber}}
+Checkout-Idempotency-Key: {{checkoutKey}}
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{
+  "payPalOrderId": "{{payPalOrderId}}"
+}
+
+### Retry Redsys after a definitive failed notification
+POST {{Api_HostAddress}}/api/v1/payments/initiate
+Idempotency-Key: {{orderNumber}}-2
+Checkout-Idempotency-Key: {{checkoutKey}}
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{
+  "orderNumber": "{{orderNumber}}",
+  "paymentGateway": "REDSYS"
+}
+
+### List catalog categories for administration
+GET {{Api_HostAddress}}/api/v1/admin/catalog/categories
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get a category for administration
+GET {{Api_HostAddress}}/api/v1/admin/catalog/categories/{{categoryId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create a category
+POST {{Api_HostAddress}}/api/v1/admin/catalog/categories
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "urlSlug": "wood-flooring",
+  "isActive": true,
+  "displayOrder": 10,
+  "translations": [
+    { "languageCode": "es", "name": "Suelos de madera", "description": "Suelos de madera natural." },
+    { "languageCode": "en", "name": "Wood flooring", "description": "Natural wood flooring." }
+  ]
+}
+
+### Update a category
+PUT {{Api_HostAddress}}/api/v1/admin/catalog/categories/{{categoryId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "urlSlug": "wood-flooring",
+  "isActive": true,
+  "displayOrder": 10,
+  "translations": [
+    { "languageCode": "es", "name": "Suelos de madera", "description": "Suelos de madera natural." },
+    { "languageCode": "en", "name": "Wood flooring", "description": "Natural wood flooring." }
+  ]
+}
+
+### Deactivate a category
+DELETE {{Api_HostAddress}}/api/v1/admin/catalog/categories/{{categoryId}}
+Authorization: Bearer {{adminToken}}
+
+### List VAT rates
+GET {{Api_HostAddress}}/api/v1/admin/catalog/vat-rates
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get a VAT rate
+GET {{Api_HostAddress}}/api/v1/admin/catalog/vat-rates/{{vatRateId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create a VAT rate
+POST {{Api_HostAddress}}/api/v1/admin/catalog/vat-rates
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "percentage": 21,
+  "isDefault": true,
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "description": "IVA general" },
+    { "languageCode": "en", "description": "Standard VAT" }
+  ]
+}
+
+### Update a VAT rate
+PUT {{Api_HostAddress}}/api/v1/admin/catalog/vat-rates/{{vatRateId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "percentage": 21,
+  "isDefault": true,
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "description": "IVA general" },
+    { "languageCode": "en", "description": "Standard VAT" }
+  ]
+}
+
+### Deactivate a VAT rate
+DELETE {{Api_HostAddress}}/api/v1/admin/catalog/vat-rates/{{vatRateId}}
+Authorization: Bearer {{adminToken}}
+
+### List sales units
+GET {{Api_HostAddress}}/api/v1/admin/catalog/sales-units
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get a sales unit
+GET {{Api_HostAddress}}/api/v1/admin/catalog/sales-units/{{salesUnitId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create a sales unit
+POST {{Api_HostAddress}}/api/v1/admin/catalog/sales-units
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "UNIT",
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "name": "Unidad", "shortName": "ud." },
+    { "languageCode": "en", "name": "Unit", "shortName": "unit" }
+  ]
+}
+
+### Update a sales unit
+PUT {{Api_HostAddress}}/api/v1/admin/catalog/sales-units/{{salesUnitId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "UNIT",
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "name": "Unidad", "shortName": "ud." },
+    { "languageCode": "en", "name": "Unit", "shortName": "unit" }
+  ]
+}
+
+### Deactivate a sales unit
+DELETE {{Api_HostAddress}}/api/v1/admin/catalog/sales-units/{{salesUnitId}}
+Authorization: Bearer {{adminToken}}
+
+### List products for administration
+GET {{Api_HostAddress}}/api/v1/admin/catalog/products
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get a product for administration
+GET {{Api_HostAddress}}/api/v1/admin/catalog/products/{{productId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create a product
+POST {{Api_HostAddress}}/api/v1/admin/catalog/products
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "sku": "WOOD-001",
+  "urlSlug": "oak-flooring",
+  "price": 49.95,
+  "vatRateId": {{vatRateId}},
+  "productCategoryId": {{categoryId}},
+  "salesUnitId": {{salesUnitId}},
+  "coveragePerUnit": 2.4,
+  "weightKg": 18,
+  "stockQuantity": 20,
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "name": "Tarima de roble", "description": "Tarima de roble natural." },
+    { "languageCode": "en", "name": "Oak flooring", "description": "Natural oak flooring." }
+  ],
+  "images": [
+    { "imageUrl": "https://example.com/oak-flooring.jpg", "altText": "Oak flooring", "isMain": true, "displayOrder": 0 }
+  ]
+}
+
+### Update a product
+PUT {{Api_HostAddress}}/api/v1/admin/catalog/products/{{productId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "sku": "WOOD-001",
+  "urlSlug": "oak-flooring",
+  "price": 49.95,
+  "vatRateId": {{vatRateId}},
+  "productCategoryId": {{categoryId}},
+  "salesUnitId": {{salesUnitId}},
+  "coveragePerUnit": 2.4,
+  "weightKg": 18,
+  "stockQuantity": 20,
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "name": "Tarima de roble", "description": "Tarima de roble natural." },
+    { "languageCode": "en", "name": "Oak flooring", "description": "Natural oak flooring." }
+  ],
+  "images": [
+    { "imageUrl": "https://example.com/oak-flooring.jpg", "altText": "Oak flooring", "isMain": true, "displayOrder": 0 }
+  ]
+}
+
+### Deactivate a product
+DELETE {{Api_HostAddress}}/api/v1/admin/catalog/products/{{productId}}
+Authorization: Bearer {{adminToken}}
+
+### List all shipping zones
+GET {{Api_HostAddress}}/api/v1/admin/shipping-zones
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get a shipping zone
+GET {{Api_HostAddress}}/api/v1/admin/shipping-zones/{{shippingZoneId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create a shipping zone
+POST {{Api_HostAddress}}/api/v1/admin/shipping-zones
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "ES_TEST",
+  "countryCodes": "ES",
+  "postalCodePrefixes": "28",
+  "freeShippingThreshold": 100,
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "name": "Madrid", "estimatedDeliveryText": "2-3 días laborables" },
+    { "languageCode": "en", "name": "Madrid", "estimatedDeliveryText": "2-3 working days" }
+  ],
+  "rates": [
+    { "minWeightKg": 0, "maxWeightKg": 25, "price": 6.95, "vatRateId": {{vatRateId}}, "isActive": true }
+  ]
+}
+
+### Update a shipping zone
+PUT {{Api_HostAddress}}/api/v1/admin/shipping-zones/{{shippingZoneId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "ES_TEST",
+  "countryCodes": "ES",
+  "postalCodePrefixes": "28",
+  "freeShippingThreshold": 100,
+  "isActive": true,
+  "translations": [
+    { "languageCode": "es", "name": "Madrid", "estimatedDeliveryText": "2-3 días laborables" },
+    { "languageCode": "en", "name": "Madrid", "estimatedDeliveryText": "2-3 working days" }
+  ],
+  "rates": [
+    { "minWeightKg": 0, "maxWeightKg": 25, "price": 6.95, "vatRateId": {{vatRateId}}, "isActive": true }
+  ]
+}
+
+### Deactivate a shipping zone
+DELETE {{Api_HostAddress}}/api/v1/admin/shipping-zones/{{shippingZoneId}}
+Authorization: Bearer {{adminToken}}
+
+### Request a shipping quote
+POST {{Api_HostAddress}}/api/v1/shipping/quote?languageCode=es
+Content-Type: application/json
+
+{
+  "deliveryAddress": {
+    "street": "Calle Mayor 1",
+    "city": "Madrid",
+    "postalCode": "28013",
+    "province": "Madrid",
+    "countryCode": "ES"
+  },
+  "itemsTotal": 80,
+  "totalWeightKg": 12
+}
+
+### List active payment methods in the requested language
+GET {{Api_HostAddress}}/api/v1/payment-methods?languageCode=es
+Accept: application/json
+
+### List all payment methods for administration
+GET {{Api_HostAddress}}/api/v1/admin/payment-methods
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get a payment method
+GET {{Api_HostAddress}}/api/v1/admin/payment-methods/{{paymentMethodId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create a payment method
+POST {{Api_HostAddress}}/api/v1/admin/payment-methods
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "BANK_TRANSFER",
+  "isActive": true,
+  "displayOrder": 3,
+  "translations": [
+    { "languageCode": "es", "name": "Transferencia", "description": "Pago mediante transferencia bancaria." },
+    { "languageCode": "en", "name": "Bank transfer", "description": "Pay by bank transfer." }
+  ]
+}
+
+### Update a payment method
+PUT {{Api_HostAddress}}/api/v1/admin/payment-methods/{{paymentMethodId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "BANK_TRANSFER",
+  "isActive": true,
+  "displayOrder": 3,
+  "translations": [
+    { "languageCode": "es", "name": "Transferencia", "description": "Pago mediante transferencia bancaria." },
+    { "languageCode": "en", "name": "Bank transfer", "description": "Pay by bank transfer." }
+  ]
+}
+
+### Deactivate a payment method
+DELETE {{Api_HostAddress}}/api/v1/admin/payment-methods/{{paymentMethodId}}
+Authorization: Bearer {{adminToken}}
+
+### Search admin orders
+GET {{Api_HostAddress}}/api/v1/admin/orders?page=1&pageSize=25
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get an order for administration
+GET {{Api_HostAddress}}/api/v1/admin/orders/{{orderNumber}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Move an order to processing (order must already be paid)
+PUT {{Api_HostAddress}}/api/v1/admin/orders/{{orderNumber}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "orderStatus": "Processing"
+}
+
+### Search admin users
+GET {{Api_HostAddress}}/api/v1/admin/users?page=1&pageSize=25
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Get an admin user
+GET {{Api_HostAddress}}/api/v1/admin/users/{{adminUserId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create an admin user (SuperAdmin only)
+POST {{Api_HostAddress}}/api/v1/admin/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "email": "new-admin@example.com",
+  "password": "replace-with-a-strong-admin-password",
+  "fullName": "New Admin",
+  "role": "Admin"
+}
+
+### Update an admin user (SuperAdmin only)
+PUT {{Api_HostAddress}}/api/v1/admin/users/{{adminUserId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "email": "new-admin@example.com",
+  "fullName": "New Admin",
+  "role": "Admin",
+  "isActive": true
+}
+
+### Reset an admin password (SuperAdmin only)
+PUT {{Api_HostAddress}}/api/v1/admin/users/{{adminUserId}}/password
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "newPassword": "replace-with-a-new-strong-password"
+}
+
+### Search payment logs
+GET {{Api_HostAddress}}/api/v1/admin/payment-logs?page=1&pageSize=25&orderNumber={{orderNumber}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json

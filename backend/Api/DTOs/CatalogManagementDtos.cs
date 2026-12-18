@@ -232,7 +232,7 @@ public sealed record ProductAdminDto(
     decimal? HeightCm,
     int StockQuantity,
     bool IsActive,
-    DateTime CreatedAtUtc,
+    DateTimeOffset CreatedAtUtc,
     IReadOnlyList<ProductTranslationDto> Translations,
     IReadOnlyList<ProductImageAdminDto> Images);
 

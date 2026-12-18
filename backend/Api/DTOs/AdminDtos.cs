@@ -85,6 +85,6 @@ public sealed class PaymentLogSearchRequestDto
     [RegularExpression("^(REDSYS|PAYPAL)$")]
     public string? PaymentGateway { get; set; }
 
-    public DateTime? FromUtc { get; set; }
-    public DateTime? ToUtc { get; set; }
+    public DateTimeOffset? FromUtc { get; set; }
+    public DateTimeOffset? ToUtc { get; set; }
 }

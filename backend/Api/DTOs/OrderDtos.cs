@@ -30,8 +30,8 @@ public sealed class CreateOrderRequestDto : IValidatableObject
     [Range(1, int.MaxValue)]
     public int PaymentMethodId { get; set; }
 
-    [Required, RegularExpression("^(es|en)$")]
-    public string LanguageCode { get; set; } = "es";
+    [RegularExpression("^(es|en)$")]
+    public string? LanguageCode { get; set; }
 
     [Required, MinLength(1)]
     public List<OrderLineRequestDto> Lines { get; set; } = [];

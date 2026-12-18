@@ -1,0 +1,119 @@
+<section class="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+  <header>
+    <p class="text-sm font-semibold uppercase tracking-[0.16em] text-amber-800">
+      {{ 'cart.eyebrow' | transloco }}
+    </p>
+    <h1 class="mt-3 text-3xl font-semibold tracking-tight text-stone-950 sm:text-4xl">
+      {{ 'cart.title' | transloco }}
+    </h1>
+  </header>
+
+  @if (cart.storageWarning()) {
+    <p class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="status">
+      {{ 'cart.storageWarning' | transloco }}
+    </p>
+  }
+
+  @if (cart.items().length === 0) {
+    <div class="mt-8 rounded-2xl border border-stone-200 bg-white p-8 text-center">
+      <p class="text-stone-600">{{ 'cart.empty' | transloco }}</p>
+      <a
+        routerLink="/catalogo"
+        class="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-stone-900 px-5 py-2.5 font-semibold text-white hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+      >
+        {{ 'cart.continueShopping' | transloco }}
+      </a>
+    </div>
+  } @else {
+    <div class="mt-8 grid gap-8 lg:grid-cols-12">
+      <div class="space-y-4 lg:col-span-8">
+        @for (item of cart.items(); track item.productId) {
+          <article class="grid gap-4 rounded-2xl border border-stone-200 bg-white p-5 sm:grid-cols-12 sm:items-center">
+            <div class="sm:col-span-6">
+              <a
+                [routerLink]="['/catalogo', item.urlSlug]"
+                class="font-semibold text-stone-950 underline-offset-4 hover:text-amber-900 hover:underline"
+              >
+                {{ item.name }}
+              </a>
+              <p class="mt-1 text-sm text-stone-500">
+                {{ item.price | currency: currency() : 'symbol' : '1.2-2' : formatLocale() }}
+                / {{ item.salesUnitShortName }}
+              </p>
+              @if (!item.isInStock) {
+                <p class="mt-2 text-sm font-medium text-red-800">
+                  {{ 'cart.unavailable' | transloco }}
+                </p>
+              }
+            </div>
+
+            <div class="flex items-center gap-2 sm:col-span-3 sm:justify-center">
+              <button
+                type="button"
+                [disabled]="item.quantity <= 1"
+                [attr.aria-label]="'cart.decreaseQuantity' | transloco: { name: item.name }"
+                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-stone-300 text-lg disabled:opacity-40"
+                (click)="decrease(item.productId, item.quantity)"
+              >
+                <span aria-hidden="true">−</span>
+              </button>
+              <span class="min-w-8 text-center font-medium" aria-live="polite">{{ item.quantity }}</span>
+              <button
+                type="button"
+                [attr.aria-label]="'cart.increaseQuantity' | transloco: { name: item.name }"
+                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-stone-300 text-lg"
+                (click)="increase(item.productId, item.quantity)"
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 sm:col-span-3 sm:justify-end">
+              <p class="font-semibold text-stone-950">
+                {{ item.price * item.quantity | currency: currency() : 'symbol' : '1.2-2' : formatLocale() }}
+              </p>
+              <button
+                type="button"
+                [attr.aria-label]="'cart.removeProduct' | transloco: { name: item.name }"
+                class="min-h-11 px-2 text-sm font-medium text-red-800 underline-offset-4 hover:underline"
+                (click)="cart.removeProduct(item.productId)"
+              >
+                {{ 'cart.remove' | transloco }}
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+
+      <aside class="h-fit rounded-2xl border border-stone-200 bg-white p-6 lg:sticky lg:top-24 lg:col-span-4">
+        <h2 class="text-lg font-semibold text-stone-950">{{ 'cart.summary' | transloco }}</h2>
+        <div class="mt-5 flex justify-between gap-4 text-stone-700">
+          <span>{{ 'cart.subtotal' | transloco }}</span>
+          <span class="font-semibold text-stone-950">
+            {{ cart.subtotal() | currency: currency() : 'symbol' : '1.2-2' : formatLocale() }}
+          </span>
+        </div>
+        <p class="mt-3 text-sm leading-6 text-stone-500">{{ 'cart.priceNote' | transloco }}</p>
+        @if (cart.hasUnavailableItems()) {
+          <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
+            {{ 'cart.removeUnavailable' | transloco }}
+          </p>
+        }
+        <button
+          type="button"
+          [disabled]="cart.hasUnavailableItems()"
+          class="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-stone-900 px-5 py-2.5 font-semibold text-white hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+          (click)="goToCheckout()"
+        >
+          {{ 'cart.checkout' | transloco }}
+        </button>
+        <a
+          routerLink="/catalogo"
+          class="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-stone-300 px-5 py-2.5 font-semibold text-stone-800 hover:bg-stone-50"
+        >
+          {{ 'cart.continueShopping' | transloco }}
+        </a>
+      </aside>
+    </div>
+  }
+</section>

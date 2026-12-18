@@ -44,6 +44,10 @@ public class PaymentLog
     public string? OrderNumber { get; set; }
     public string PaymentGateway { get; set; } = string.Empty;
     public string? GatewayEventId { get; set; }
+    public string? PaymentAttemptKey { get; set; }
+    public int? PaymentAttemptNumber { get; set; }
+    public string? PaymentOperationId { get; set; }
+    public string? ProviderOrderId { get; set; }
     public string EventType { get; set; } = string.Empty;
     public string? GatewayResponseCode { get; set; }
     public bool IsSuccess { get; set; }

@@ -174,7 +174,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(x => x.IdempotencyKey).IsUnique();
             entity.Property(x => x.LanguageCode).HasMaxLength(FieldLengths.Translation.LanguageCode).IsRequired();
             entity.Property(x => x.OrderStatus).HasMaxLength(FieldLengths.Order.Status).IsRequired();
-            entity.Property(x => x.Currency).HasMaxLength(FieldLengths.Order.Currency).HasDefaultValue("EUR");
+            entity.Property(x => x.Currency).HasMaxLength(FieldLengths.Order.Currency).IsRequired();
             entity.Property(x => x.PaymentReviewRequired).HasDefaultValue(false);
             entity.Property(x => x.TotalNet).HasPrecision(18, 2);
             entity.Property(x => x.TotalTax).HasPrecision(18, 2);
@@ -290,10 +290,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.OrderNumber).HasMaxLength(FieldLengths.Order.Number);
             entity.Property(x => x.PaymentGateway).HasMaxLength(FieldLengths.Payment.Gateway).IsRequired();
             entity.Property(x => x.GatewayEventId).HasMaxLength(FieldLengths.Payment.GatewayEventId);
+            entity.Property(x => x.PaymentAttemptKey).HasMaxLength(FieldLengths.Payment.AttemptKey);
+            entity.Property(x => x.PaymentOperationId).HasMaxLength(FieldLengths.Payment.OperationId);
+            entity.Property(x => x.ProviderOrderId).HasMaxLength(FieldLengths.Payment.ProviderOrderId);
             entity.Property(x => x.EventType).HasMaxLength(FieldLengths.Payment.EventType).IsRequired();
             entity.Property(x => x.GatewayResponseCode).HasMaxLength(FieldLengths.Payment.ResponseCode);
             entity.Property(x => x.RawPayload).IsRequired();
             entity.HasIndex(x => new { x.PaymentGateway, x.GatewayEventId }).IsUnique();
+            entity.HasIndex(x => new { x.PaymentGateway, x.PaymentAttemptKey }).IsUnique();
+            entity.HasIndex(x => new { x.PaymentGateway, x.PaymentOperationId }).IsUnique();
+            entity.HasIndex(x => new { x.OrderHeaderId, x.PaymentGateway, x.PaymentOperationId });
+            entity.HasIndex(x => new { x.OrderHeaderId, x.PaymentGateway, x.ProviderOrderId });
+            entity.HasIndex(x => new { x.OrderHeaderId, x.PaymentGateway, x.PaymentAttemptNumber });
             entity.HasOne(x => x.OrderHeader).WithMany(x => x.PaymentLogs)
                 .HasForeignKey(x => x.OrderHeaderId).OnDelete(DeleteBehavior.SetNull);
         });
@@ -316,7 +324,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.Email).HasMaxLength(FieldLengths.Contact.Email).IsRequired();
             entity.HasIndex(x => x.Email).IsUnique();
             entity.Property(x => x.PasswordHash).HasMaxLength(FieldLengths.Customer.PasswordHash).IsRequired();
-            entity.Property(x => x.PreferredLanguage).HasMaxLength(FieldLengths.Translation.LanguageCode).HasDefaultValue("es").IsRequired();
+            entity.Property(x => x.PreferredLanguage).HasMaxLength(FieldLengths.Translation.LanguageCode).IsRequired();
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.OwnsOne(x => x.FiscalInfo, owned =>
             {

@@ -37,21 +37,30 @@ public sealed record PaymentMethodDto(
     int DisplayOrder,
     IReadOnlyList<PaymentMethodTranslationDto> Translations);
 
+public sealed record PublicPaymentMethodDto(
+    int Id,
+    string Code,
+    string Name,
+    string Description,
+    int DisplayOrder);
+
 public sealed record PaymentMethodTranslationDto(
     int Id,
     string LanguageCode,
     string Name,
-    string? Description);
+    string Description);
 
-public sealed class InitiatePaymentRequestDto
+/// <summary>Identifies the order and gateway to use when starting a payment.</summary>
+public sealed record InitiatePaymentRequestDto
 {
     [Required, StringLength(FieldLengths.Order.Number, MinimumLength = FieldLengths.Order.Number)]
-    public string OrderNumber { get; set; } = string.Empty;
+    public string OrderNumber { get; init; } = string.Empty;
 
     [Required, RegularExpression("^(REDSYS|PAYPAL)$")]
-    public string PaymentGateway { get; set; } = string.Empty;
+    public string PaymentGateway { get; init; } = string.Empty;
 }
 
+/// <summary>Contains the payment provider details needed to continue checkout.</summary>
 public sealed record InitiatePaymentResponseDto(
     string PaymentGateway,
     string? RedirectUrl,
@@ -71,11 +80,18 @@ public sealed class RedsysNotificationDto
     public string Ds_Signature { get; set; } = string.Empty;
 }
 
-public sealed class PayPalCaptureRequestDto
+/// <summary>Identifies the PayPal order approved by the customer.</summary>
+public sealed record PayPalCaptureRequestDto
 {
     [Required, StringLength(FieldLengths.Payment.ProviderOrderId)]
-    public string PayPalOrderId { get; set; } = string.Empty;
+    public string PayPalOrderId { get; init; } = string.Empty;
 }
+
+/// <summary>Reports the result returned by PayPal after a capture request.</summary>
+public sealed record PayPalCaptureResponseDto(
+    string PayPalOrderId,
+    string Status,
+    string? CaptureId);
 
 /// <summary>Contains the PayPal webhook event to verify against PayPal's API.</summary>
 public sealed class PayPalWebhookPayloadDto
@@ -96,6 +112,9 @@ public sealed record PaymentLogDto(
     int? OrderHeaderId,
     string? OrderNumber,
     string PaymentGateway,
+    int? PaymentAttemptNumber,
+    string? PaymentOperationId,
+    string? ProviderOrderId,
     string EventType,
     string? GatewayResponseCode,
     bool IsSuccess,

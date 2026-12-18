@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Api.Services;
 
 public sealed class OrderReservationCleanupService(
     IServiceScopeFactory scopeFactory,
-    ILogger<OrderReservationCleanupService> logger) : BackgroundService
+    ILogger<OrderReservationCleanupService> logger,
+    IOptions<CheckoutOptions> checkoutOptions) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -15,7 +17,9 @@ public sealed class OrderReservationCleanupService(
             await orderService.ExpirePendingReservationsAsync(stoppingToken);
             logger.LogDebug("Expired pending checkout reservations were processed.");
 
-            await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            await Task.Delay(
+                TimeSpan.FromSeconds(checkoutOptions.Value.ReservationCleanupIntervalSeconds),
+                stoppingToken);
         }
     }
 }

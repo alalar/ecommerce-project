@@ -199,7 +199,17 @@ public static class DbInitializer
     {
         var email = configuration["AdminSeed:Email"];
         var password = configuration["AdminSeed:Password"];
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password)) return;
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            if (!string.IsNullOrWhiteSpace(email) || !string.IsNullOrWhiteSpace(password))
+                throw new InvalidOperationException("AdminSeed:Email and AdminSeed:Password must be configured together.");
+
+            if (await context.AdminUsers.AnyAsync())
+                return;
+
+            throw new InvalidOperationException(
+                "AdminSeed:Email and AdminSeed:Password are required to create the initial administrator.");
+        }
 
         var normalizedEmail = email.Trim().ToLowerInvariant();
         var admin = await context.AdminUsers.FirstOrDefaultAsync(x => x.Email == normalizedEmail);

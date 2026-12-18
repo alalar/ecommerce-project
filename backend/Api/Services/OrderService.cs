@@ -19,7 +19,8 @@ public enum OrderFailure
     ProductUnavailable,
     InvalidCatalogData,
     OrderNotFound,
-    OrderNotPending
+    OrderNotPending,
+    ReservationExpired
 }
 
 public sealed record VerifiedPaymentNotification(
@@ -32,6 +33,7 @@ public sealed record VerifiedPaymentNotification(
     bool IsSuccess,
     string? GatewayResponseCode,
     string? PaymentTransactionId,
+    string? ProviderOrderId,
     string RawPayload);
 
 public enum PaymentNotificationResult
@@ -48,6 +50,19 @@ public sealed class OrderServiceException(OrderFailure failure, string message) 
     public OrderFailure Failure { get; } = failure;
 }
 
+public sealed record PaymentOrderContext(
+    OrderDetailsDto Order,
+    DateTimeOffset? ReservationExpiresAtUtc,
+    string? ProviderOrderId);
+
+public sealed record PaymentAttemptDetails(
+    int AttemptNumber,
+    string? PaymentOperationId,
+    string? ProviderOrderId,
+    string ResponsePayload);
+
+public sealed record PaymentAttemptState(int LatestAttemptNumber, bool LatestAttemptFailed);
+
 public interface IOrderService
 {
     Task<OrderDetailsDto> CreateAsync(
@@ -61,9 +76,60 @@ public interface IOrderService
         string? idempotencyKey,
         CancellationToken cancellationToken);
 
+    Task<PaymentOrderContext?> GetPaymentContextAsync(
+        string orderNumber,
+        string? idempotencyKey,
+        CancellationToken cancellationToken);
+
+    Task<PaymentAttemptDetails?> GetPaymentAttemptAsync(
+        string orderNumber,
+        string? checkoutIdempotencyKey,
+        string paymentGateway,
+        string paymentAttemptKey,
+        CancellationToken cancellationToken);
+
+    Task<PaymentAttemptState> GetPaymentAttemptStateAsync(
+        string orderNumber,
+        string? checkoutIdempotencyKey,
+        string paymentGateway,
+        CancellationToken cancellationToken);
+
+    Task<bool> SavePaymentAttemptAsync(
+        string orderNumber,
+        string? checkoutIdempotencyKey,
+        string paymentGateway,
+        string paymentAttemptKey,
+        int attemptNumber,
+        string? paymentOperationId,
+        string? providerOrderId,
+        string responsePayload,
+        CancellationToken cancellationToken);
+
+    Task SavePayPalOrderIdAsync(
+        string orderNumber,
+        string idempotencyKey,
+        string providerOrderId,
+        CancellationToken cancellationToken);
+
+    Task RecordPaymentAttemptAsync(
+        string? orderNumber,
+        string paymentGateway,
+        string eventType,
+        bool isSuccess,
+        string? responseCode,
+        string rawPayload,
+        CancellationToken cancellationToken,
+        int? paymentAttemptNumber = null,
+        string? paymentOperationId = null,
+        string? providerOrderId = null);
+
     Task CancelPendingAsync(
         string orderNumber,
         string? idempotencyKey,
+        CancellationToken cancellationToken);
+
+    Task<OrderDetailsDto?> CancelPendingForAdminAsync(
+        string orderNumber,
         CancellationToken cancellationToken);
 
     Task ExpirePendingReservationsAsync(CancellationToken cancellationToken);
@@ -76,9 +142,13 @@ public interface IOrderService
 public sealed class OrderService(
     AppDbContext context,
     IShippingQuoteService shippingQuoteService,
-    IOptions<CheckoutOptions> checkoutOptions) : IOrderService
+    IOptions<CheckoutOptions> checkoutOptions,
+    IOptions<LocalizationOptions> localizationOptions,
+    IOptions<StoreOptions> storeOptions) : IOrderService
 {
     private const long MaximumAnnualSequence = 9_999_999_999;
+    private readonly string defaultLanguage = localizationOptions.Value.DefaultLanguage;
+    private readonly string currency = storeOptions.Value.Currency;
 
     public async Task<OrderDetailsDto> CreateAsync(
         CreateOrderRequestDto request,
@@ -87,14 +157,23 @@ public sealed class OrderService(
         CancellationToken cancellationToken)
     {
         var key = NormalizeIdempotencyKey(idempotencyKey);
-        var requestHash = ComputeRequestHash(request, customerId);
+        var languageCode = string.IsNullOrWhiteSpace(request.LanguageCode)
+            ? defaultLanguage
+            : request.LanguageCode.Trim().ToLowerInvariant();
+        var requestHash = ComputeRequestHash(request, customerId, languageCode);
         var currentYear = DateTime.UtcNow.Year;
 
         for (var attempt = 0; attempt < 3; attempt++)
         {
             try
             {
-                return await CreateOnceAsync(request, key, requestHash, customerId, cancellationToken);
+                return await CreateOnceAsync(
+                    request,
+                    key,
+                    requestHash,
+                    customerId,
+                    languageCode,
+                    cancellationToken);
             }
             catch (DbUpdateException)
             {
@@ -147,6 +226,277 @@ public sealed class OrderService(
             : ToDetailsDto(order, order.Details, order.PaymentMethod);
     }
 
+    public async Task<PaymentOrderContext?> GetPaymentContextAsync(
+        string orderNumber,
+        string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        var order = await context.OrderHeaders
+            .AsNoTracking()
+            .Include(item => item.PaymentMethod)
+            .Include(item => item.Details)
+            .FirstOrDefaultAsync(
+                item => item.OrderNumber == orderNumber,
+                cancellationToken);
+
+        if (order?.PaymentMethod is null)
+            return null;
+        if (!string.Equals(
+                order.IdempotencyKey,
+                NormalizeOptionalIdempotencyKey(idempotencyKey),
+                StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var now = DateTime.UtcNow;
+        if (order.OrderStatus != "PendingPayment")
+            throw new OrderServiceException(OrderFailure.OrderNotPending, "The order is not awaiting payment.");
+        if (order.ReservationExpiresAtUtc is not DateTime expiresAt || expiresAt <= now)
+            throw new OrderServiceException(OrderFailure.ReservationExpired, "The payment reservation has expired.");
+
+        return new PaymentOrderContext(
+            ToDetailsDto(order, order.Details, order.PaymentMethod),
+            new DateTimeOffset(DateTime.SpecifyKind(expiresAt, DateTimeKind.Utc)),
+            order.ExternalId);
+    }
+
+    public async Task<PaymentAttemptDetails?> GetPaymentAttemptAsync(
+        string orderNumber,
+        string? checkoutIdempotencyKey,
+        string paymentGateway,
+        string paymentAttemptKey,
+        CancellationToken cancellationToken)
+    {
+        var orderId = await GetPaymentOrderIdAsync(
+            orderNumber,
+            checkoutIdempotencyKey,
+            cancellationToken);
+        if (orderId is null)
+            return null;
+
+        return await context.PaymentLogs
+            .AsNoTracking()
+            .Where(log =>
+                log.OrderHeaderId == orderId &&
+                log.PaymentGateway == paymentGateway &&
+                log.EventType == "InitPayment" &&
+                log.PaymentAttemptKey == paymentAttemptKey)
+            .Select(log => new PaymentAttemptDetails(
+                log.PaymentAttemptNumber ?? 0,
+                log.PaymentOperationId,
+                log.ProviderOrderId,
+                log.RawPayload))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<PaymentAttemptState> GetPaymentAttemptStateAsync(
+        string orderNumber,
+        string? checkoutIdempotencyKey,
+        string paymentGateway,
+        CancellationToken cancellationToken)
+    {
+        var orderId = await GetPaymentOrderIdAsync(
+            orderNumber,
+            checkoutIdempotencyKey,
+            cancellationToken);
+        if (orderId is null)
+            throw new OrderServiceException(OrderFailure.OrderNotFound, "The order was not found.");
+
+        var latestAttempt = await context.PaymentLogs
+            .AsNoTracking()
+            .Where(log =>
+                log.OrderHeaderId == orderId &&
+                log.PaymentGateway == paymentGateway &&
+                log.EventType == "InitPayment" &&
+                log.PaymentAttemptNumber != null)
+            .OrderByDescending(log => log.PaymentAttemptNumber)
+            .Select(log => log.PaymentAttemptNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (latestAttempt is null)
+            return new PaymentAttemptState(0, false);
+
+        var latestAttemptFailed = await context.PaymentLogs
+            .AsNoTracking()
+            .AnyAsync(log =>
+                log.OrderHeaderId == orderId &&
+                log.PaymentGateway == paymentGateway &&
+                log.PaymentAttemptNumber == latestAttempt &&
+                (((log.EventType == "Webhook" ||
+                   log.EventType == "PAYMENT.CAPTURE.DENIED" ||
+                   log.EventType == "PAYMENT.AUTHORIZATION.VOIDED" ||
+                   log.EventType == "CHECKOUT.ORDER.VOIDED") &&
+                  !log.IsSuccess &&
+                  log.GatewayResponseCode != "PAYMENT_MISMATCH") ||
+                 (log.EventType == "Capture" &&
+                  log.GatewayResponseCode != null &&
+                  new[] { "DECLINED", "DENIED", "FAILED" }.Contains(log.GatewayResponseCode))),
+                cancellationToken);
+
+        return new PaymentAttemptState(latestAttempt.Value, latestAttemptFailed);
+    }
+
+    public async Task<bool> SavePaymentAttemptAsync(
+        string orderNumber,
+        string? checkoutIdempotencyKey,
+        string paymentGateway,
+        string paymentAttemptKey,
+        int attemptNumber,
+        string? paymentOperationId,
+        string? providerOrderId,
+        string responsePayload,
+        CancellationToken cancellationToken)
+    {
+        var orderId = await GetPaymentOrderIdAsync(
+            orderNumber,
+            checkoutIdempotencyKey,
+            cancellationToken);
+        if (orderId is null)
+            throw new OrderServiceException(OrderFailure.OrderNotFound, "The order was not found.");
+
+        var now = DateTime.UtcNow;
+        var isPending = await context.OrderHeaders.AnyAsync(
+            order => order.Id == orderId &&
+                     order.OrderStatus == "PendingPayment" &&
+                     order.ReservationExpiresAtUtc > now,
+            cancellationToken);
+        if (!isPending)
+            throw new OrderServiceException(
+                OrderFailure.ReservationExpired,
+                "The payment reservation is no longer active.");
+
+        context.PaymentLogs.Add(new PaymentLog
+        {
+            OrderHeaderId = orderId,
+            OrderNumber = orderNumber,
+            PaymentGateway = paymentGateway,
+            PaymentAttemptKey = paymentAttemptKey,
+            PaymentAttemptNumber = attemptNumber,
+            PaymentOperationId = paymentOperationId,
+            ProviderOrderId = providerOrderId,
+            EventType = "InitPayment",
+            GatewayResponseCode = "INITIATED",
+            IsSuccess = true,
+            RawPayload = responsePayload,
+            CreatedAt = now
+        });
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            context.ChangeTracker.Clear();
+            if (await context.PaymentLogs.AnyAsync(
+                    log => log.PaymentGateway == paymentGateway &&
+                           log.PaymentAttemptKey == paymentAttemptKey,
+                    cancellationToken))
+            {
+                return false;
+            }
+
+            throw;
+        }
+    }
+
+    public async Task SavePayPalOrderIdAsync(
+        string orderNumber,
+        string idempotencyKey,
+        string providerOrderId,
+        CancellationToken cancellationToken)
+    {
+        var key = NormalizeIdempotencyKey(idempotencyKey);
+        if (string.IsNullOrWhiteSpace(providerOrderId) ||
+            providerOrderId.Length > FieldLengths.Payment.ProviderOrderId)
+        {
+            throw new OrderServiceException(
+                OrderFailure.IdempotencyConflict,
+                "The PayPal order identifier is invalid.");
+        }
+
+        var now = DateTime.UtcNow;
+        var updated = await context.OrderHeaders
+            .Where(order =>
+                order.OrderNumber == orderNumber &&
+                order.IdempotencyKey == key &&
+                order.OrderStatus == "PendingPayment" &&
+                order.ReservationExpiresAtUtc > now &&
+                order.PaymentMethod != null &&
+                order.PaymentMethod.Code == "PAYPAL")
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(order => order.ExternalId, providerOrderId),
+                cancellationToken);
+
+        if (updated == 1)
+            return;
+
+        var current = await context.OrderHeaders
+            .AsNoTracking()
+            .Where(order => order.OrderNumber == orderNumber && order.IdempotencyKey == key)
+            .Select(order => new
+            {
+                order.OrderStatus,
+                order.ReservationExpiresAtUtc,
+                order.ExternalId,
+                PaymentMethodCode = order.PaymentMethod == null ? null : order.PaymentMethod.Code
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (current is null)
+            throw new OrderServiceException(OrderFailure.OrderNotFound, "The order was not found.");
+        if (current.OrderStatus != "PendingPayment")
+            throw new OrderServiceException(OrderFailure.OrderNotPending, "The order is not awaiting payment.");
+        if (current.ReservationExpiresAtUtc is not DateTime expiresAt || expiresAt <= now)
+            throw new OrderServiceException(OrderFailure.ReservationExpired, "The payment reservation has expired.");
+        if (current.PaymentMethodCode != "PAYPAL" || current.ExternalId != providerOrderId)
+            throw new OrderServiceException(
+                OrderFailure.IdempotencyConflict,
+                "The PayPal order identifier could not be associated with this order.");
+    }
+
+    public async Task RecordPaymentAttemptAsync(
+        string? orderNumber,
+        string paymentGateway,
+        string eventType,
+        bool isSuccess,
+        string? responseCode,
+        string rawPayload,
+        CancellationToken cancellationToken,
+        int? paymentAttemptNumber = null,
+        string? paymentOperationId = null,
+        string? providerOrderId = null)
+    {
+        var storedOrderNumber = orderNumber is { Length: > 0 } &&
+                                orderNumber.Length <= FieldLengths.Order.Number
+            ? orderNumber
+            : null;
+        var orderHeaderId = storedOrderNumber is null
+            ? null
+            : await context.OrderHeaders
+                .Where(order => order.OrderNumber == storedOrderNumber)
+                .Select(order => (int?)order.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+        context.PaymentLogs.Add(new PaymentLog
+        {
+            OrderHeaderId = orderHeaderId,
+            OrderNumber = storedOrderNumber,
+            PaymentGateway = paymentGateway,
+            PaymentAttemptNumber = paymentAttemptNumber,
+            PaymentOperationId = paymentOperationId,
+            ProviderOrderId = providerOrderId,
+            EventType = eventType,
+            IsSuccess = isSuccess,
+            GatewayResponseCode = responseCode,
+            RawPayload = rawPayload,
+            CreatedAt = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task CancelPendingAsync(
         string orderNumber,
         string? idempotencyKey,
@@ -184,6 +534,42 @@ public sealed class OrderService(
 
         await ReleaseReservedStockAsync(order.Id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<OrderDetailsDto?> CancelPendingForAdminAsync(
+        string orderNumber,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellationToken);
+
+        var order = await context.OrderHeaders
+            .AsNoTracking()
+            .Where(item => item.OrderNumber == orderNumber)
+            .Select(item => new { item.Id, item.OrderStatus })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (order is null)
+            return null;
+
+        if (order.OrderStatus != "PendingPayment")
+            throw new OrderServiceException(OrderFailure.OrderNotPending, "Only pending orders can be cancelled.");
+
+        var cancelled = await context.OrderHeaders
+            .Where(item => item.Id == order.Id && item.OrderStatus == "PendingPayment")
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(item => item.OrderStatus, "Cancelled")
+                .SetProperty(item => item.ReservationExpiresAtUtc, (DateTime?)null),
+                cancellationToken);
+
+        if (cancelled == 0)
+            throw new OrderServiceException(OrderFailure.OrderNotPending, "Only pending orders can be cancelled.");
+
+        await ReleaseReservedStockAsync(order.Id, cancellationToken);
+        var response = await LoadOrderResponseAsync(orderNumber, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return response;
     }
 
     public async Task ExpirePendingReservationsAsync(CancellationToken cancellationToken)
@@ -228,13 +614,47 @@ public sealed class OrderService(
                 item => item.OrderNumber == notification.OrderNumber,
                 cancellationToken);
 
+        if (order is null && notification.PaymentGateway == "REDSYS")
+        {
+            var orderId = await context.PaymentLogs
+                .AsNoTracking()
+                .Where(log =>
+                    log.PaymentGateway == "REDSYS" &&
+                    log.EventType == "InitPayment" &&
+                    log.PaymentOperationId == notification.OrderNumber &&
+                    log.OrderHeaderId != null)
+                .Select(log => log.OrderHeaderId)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (orderId is int linkedOrderId)
+            {
+                order = await context.OrderHeaders
+                    .AsNoTracking()
+                    .Include(item => item.Details)
+                    .FirstOrDefaultAsync(item => item.Id == linkedOrderId, cancellationToken);
+            }
+        }
+
         if (order is null)
         {
-            context.PaymentLogs.Add(ToPaymentLog(notification, null));
+            context.PaymentLogs.Add(ToPaymentLog(notification, null, notification.OrderNumber));
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return PaymentNotificationResult.UnknownOrder;
         }
+
+        var paymentAttempt = await context.PaymentLogs
+            .AsNoTracking()
+            .Where(log =>
+                log.OrderHeaderId == order.Id &&
+                log.PaymentGateway == notification.PaymentGateway &&
+                log.EventType == "InitPayment" &&
+                (notification.PaymentGateway == "REDSYS"
+                    ? log.PaymentOperationId == notification.OrderNumber
+                    : notification.ProviderOrderId != null &&
+                      log.ProviderOrderId == notification.ProviderOrderId))
+            .OrderByDescending(log => log.PaymentAttemptNumber)
+            .FirstOrDefaultAsync(cancellationToken);
 
         var amountMatches = notification.Amount == order.Total;
         var currencyMatches = string.Equals(
@@ -243,7 +663,13 @@ public sealed class OrderService(
             StringComparison.OrdinalIgnoreCase);
         if (!amountMatches || !currencyMatches)
         {
-            context.PaymentLogs.Add(ToPaymentLog(notification, order.Id, false, "PAYMENT_MISMATCH"));
+            context.PaymentLogs.Add(ToPaymentLog(
+                notification,
+                order.Id,
+                order.OrderNumber,
+                paymentAttempt,
+                false,
+                "PAYMENT_MISMATCH"));
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return PaymentNotificationResult.PaymentMismatch;
@@ -251,7 +677,12 @@ public sealed class OrderService(
 
         if (!notification.IsSuccess)
         {
-            context.PaymentLogs.Add(ToPaymentLog(notification, order.Id, false));
+            context.PaymentLogs.Add(ToPaymentLog(
+                notification,
+                order.Id,
+                order.OrderNumber,
+                paymentAttempt,
+                false));
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return PaymentNotificationResult.Processed;
@@ -331,7 +762,12 @@ public sealed class OrderService(
             result = PaymentNotificationResult.LatePayment;
         }
 
-        context.PaymentLogs.Add(ToPaymentLog(notification, order.Id, true));
+        context.PaymentLogs.Add(ToPaymentLog(
+            notification,
+            order.Id,
+            order.OrderNumber,
+            paymentAttempt,
+            true));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result;
@@ -355,6 +791,7 @@ public sealed class OrderService(
         string idempotencyKey,
         string requestHash,
         int? customerId,
+        string languageCode,
         CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(
@@ -405,6 +842,7 @@ public sealed class OrderService(
             .Include(product => product.VatRate)
             .Include(product => product.Translations)
             .Include(product => product.ProductCategory)
+            .Include(product => product.SalesUnit)
             .ToDictionaryAsync(product => product.Id, cancellationToken);
 
         if (products.Count != productIds.Length)
@@ -415,8 +853,9 @@ public sealed class OrderService(
         {
             if (!products.TryGetValue(requestedLine.ProductId, out var product) ||
                 !product.IsActive ||
-                product.ProductCategory is null ||
-                !product.ProductCategory.IsActive ||
+                product.ProductCategory?.IsActive != true ||
+                product.SalesUnit?.IsActive != true ||
+                product.VatRate?.IsActive != true ||
                 product.StockQuantity < requestedLine.Quantity)
             {
                 throw new OrderServiceException(
@@ -449,9 +888,9 @@ public sealed class OrderService(
                 ProductSku = product.Sku,
                 ProductName = GetTranslation(
                     product.Translations,
-                    request.LanguageCode,
-                    translation => translation.Name,
-                    product.UrlSlug),
+                    languageCode,
+                    defaultLanguage,
+                    translation => translation.Name),
                 Quantity = requestedLine.Quantity,
                 UnitPrice = product.Price,
                 TaxPercentage = product.VatRate.Percentage,
@@ -478,7 +917,7 @@ public sealed class OrderService(
             request.DeliveryAddress,
             itemsTotal,
             totalWeight,
-            request.LanguageCode,
+            languageCode,
             cancellationToken);
 
         var now = DateTime.UtcNow;
@@ -492,14 +931,14 @@ public sealed class OrderService(
             PaymentReviewRequired = false,
             OrderDate = now,
             OrderStatus = "PendingPayment",
-            LanguageCode = request.LanguageCode,
+            LanguageCode = languageCode,
             Customer = ToEntity(request.Customer),
             Invoice = request.Invoice is null ? null : ToEntity(request.Invoice),
             ContactAddress = request.ContactAddress is null ? null : ToEntity(request.ContactAddress),
             InvoiceAddress = ToEntity(request.InvoiceAddress),
             DeliveryAddress = ToEntity(request.DeliveryAddress),
             PaymentMethodId = paymentMethod.Id,
-            Currency = "EUR",
+            Currency = currency,
             TotalNet = itemsNet + shipping.ShippingNet,
             TotalTax = itemsTax + shipping.ShippingTax,
             Total = itemsTotal + shipping.ShippingTotal,
@@ -521,7 +960,13 @@ public sealed class OrderService(
                 .Where(product =>
                     product.Id == requestedLine.ProductId &&
                     product.IsActive &&
-                    product.StockQuantity >= requestedLine.Quantity)
+                    product.StockQuantity >= requestedLine.Quantity &&
+                    context.ProductCategories.Any(category =>
+                        category.Id == product.ProductCategoryId && category.IsActive) &&
+                    context.SalesUnits.Any(unit =>
+                        unit.Id == product.SalesUnitId && unit.IsActive) &&
+                    context.VatRates.Any(vatRate =>
+                        vatRate.Id == product.VatRateId && vatRate.IsActive))
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(
                         product => product.StockQuantity,
@@ -651,14 +1096,22 @@ public sealed class OrderService(
     private static PaymentLog ToPaymentLog(
         VerifiedPaymentNotification notification,
         int? orderHeaderId,
+        string? storedOrderNumber,
+        PaymentLog? paymentAttempt = null,
         bool? isSuccess = null,
         string? responseCodeOverride = null) =>
         new()
         {
             OrderHeaderId = orderHeaderId,
-            OrderNumber = notification.OrderNumber,
+            OrderNumber = storedOrderNumber,
             PaymentGateway = notification.PaymentGateway,
             GatewayEventId = notification.GatewayEventId,
+            PaymentAttemptNumber = paymentAttempt?.PaymentAttemptNumber,
+            PaymentOperationId = notification.EventType == "InitPayment" &&
+                                 notification.PaymentGateway == "REDSYS"
+                ? notification.OrderNumber
+                : null,
+            ProviderOrderId = notification.ProviderOrderId ?? paymentAttempt?.ProviderOrderId,
             EventType = notification.EventType,
             GatewayResponseCode = responseCodeOverride ?? notification.GatewayResponseCode,
             IsSuccess = isSuccess ?? notification.IsSuccess,
@@ -681,7 +1134,45 @@ public sealed class OrderService(
         return key;
     }
 
-    private static string ComputeRequestHash(CreateOrderRequestDto request, int? customerId)
+    private async Task<int?> GetPaymentOrderIdAsync(
+        string orderNumber,
+        string? checkoutIdempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        var order = await context.OrderHeaders
+            .AsNoTracking()
+            .Where(item => item.OrderNumber == orderNumber)
+            .Select(item => new
+            {
+                item.Id,
+                item.CustomerId,
+                item.IdempotencyKey
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (order is null)
+            return null;
+
+        if (!string.Equals(
+                order.IdempotencyKey,
+                NormalizeOptionalIdempotencyKey(checkoutIdempotencyKey),
+                StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return order.Id;
+    }
+
+    private static string? NormalizeOptionalIdempotencyKey(string? idempotencyKey) =>
+        string.IsNullOrWhiteSpace(idempotencyKey)
+            ? null
+            : NormalizeIdempotencyKey(idempotencyKey);
+
+    private static string ComputeRequestHash(
+        CreateOrderRequestDto request,
+        int? customerId,
+        string languageCode)
     {
         var canonicalRequest = new
         {
@@ -692,7 +1183,7 @@ public sealed class OrderService(
             request.InvoiceAddress,
             request.DeliveryAddress,
             request.PaymentMethodId,
-            request.LanguageCode,
+            LanguageCode = languageCode,
             Lines = request.Lines.OrderBy(line => line.ProductId)
                 .Select(line => new { line.ProductId, line.Quantity })
         };
@@ -798,11 +1289,12 @@ public sealed class OrderService(
     private static string GetTranslation(
         IEnumerable<ProductTranslation> translations,
         string languageCode,
-        Func<ProductTranslation, string> selector,
-        string fallback)
+        string fallbackLanguage,
+        Func<ProductTranslation, string> selector)
     {
         var translation = translations.FirstOrDefault(item => item.LanguageCode == languageCode)
-            ?? translations.FirstOrDefault(item => item.LanguageCode == "es");
-        return translation is null ? fallback : selector(translation);
+            ?? translations.FirstOrDefault(item => item.LanguageCode == fallbackLanguage);
+        return translation is null ? string.Empty : selector(translation) ?? string.Empty;
     }
+
 }

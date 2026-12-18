@@ -93,10 +93,8 @@ namespace Api.Migrations
 
                     b.Property<string>("PreferredLanguage")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(5)
-                        .HasColumnType("TEXT")
-                        .HasDefaultValue("es");
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -211,10 +209,8 @@ namespace Api.Migrations
 
                     b.Property<string>("Currency")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(3)
-                        .HasColumnType("TEXT")
-                        .HasDefaultValue("EUR");
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("CustomerId")
                         .HasColumnType("INTEGER");
@@ -376,9 +372,24 @@ namespace Api.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PaymentAttemptKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PaymentAttemptNumber")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("PaymentGateway")
                         .IsRequired()
                         .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaymentOperationId")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderOrderId")
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("RawPayload")
@@ -387,10 +398,20 @@ namespace Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderHeaderId");
-
                     b.HasIndex("PaymentGateway", "GatewayEventId")
                         .IsUnique();
+
+                    b.HasIndex("PaymentGateway", "PaymentAttemptKey")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentGateway", "PaymentOperationId")
+                        .IsUnique();
+
+                    b.HasIndex("OrderHeaderId", "PaymentGateway", "PaymentAttemptNumber");
+
+                    b.HasIndex("OrderHeaderId", "PaymentGateway", "PaymentOperationId");
+
+                    b.HasIndex("OrderHeaderId", "PaymentGateway", "ProviderOrderId");
 
                     b.ToTable("PaymentLogs");
                 });

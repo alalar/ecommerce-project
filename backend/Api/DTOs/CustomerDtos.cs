@@ -8,8 +8,8 @@ public sealed class UpdateCustomerProfileRequestDto
     [Required]
     public FiscalContactDto FiscalInfo { get; set; } = new();
 
-    [Required, RegularExpression("^(es|en)$")]
-    public string PreferredLanguage { get; set; } = "es";
+    [RegularExpression("^(es|en)$")]
+    public string? PreferredLanguage { get; set; }
 }
 
 public class CreateCustomerAddressRequestDto

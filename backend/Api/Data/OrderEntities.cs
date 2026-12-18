@@ -35,7 +35,7 @@ public class OrderHeader
     public DateTime OrderDate { get; set; } = DateTime.UtcNow;
     public DateTime? DeliveryDate { get; set; }
     public string OrderStatus { get; set; } = "PendingPayment";
-    public string LanguageCode { get; set; } = "es";
+    public string LanguageCode { get; set; } = string.Empty;
     public FiscalContactInfo Customer { get; set; } = new();
     public FiscalContactInfo? Invoice { get; set; }
     public AddressInfo? ContactAddress { get; set; }
@@ -44,7 +44,7 @@ public class OrderHeader
     public int PaymentMethodId { get; set; }
     public PaymentMethod? PaymentMethod { get; set; }
     public string? PaymentTransactionId { get; set; }
-    public string Currency { get; set; } = "EUR";
+    public string Currency { get; set; } = string.Empty;
     public decimal TotalNet { get; set; }
     public decimal TotalTax { get; set; }
     public decimal Total { get; set; }

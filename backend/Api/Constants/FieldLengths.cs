@@ -67,6 +67,8 @@ internal static class FieldLengths
         internal const int Gateway = 20;
         internal const int EventType = 50;
         internal const int ResponseCode = 50;
+        internal const int AttemptKey = Customer.IdempotencyKey;
+        internal const int OperationId = 12;
         internal const int ProviderOrderId = 100;
         internal const int GatewayEventId = 150;
     }
