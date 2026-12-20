@@ -65,7 +65,9 @@
       "password": "Password",
       "fullName": "Full name or company",
       "phoneOptional": "Phone number (optional)",
-      "phonePlaceholder": "+34600123456"
+      "phonePlaceholder": "+34600123456",
+	  "showPassword": "Show password",
+      "hidePassword": "Hide password"
     },
     "validation": {
       "email": "Enter a valid email address.",

@@ -244,7 +244,26 @@ public sealed class PaymentProcessingService(
                 attemptNumber,
                 providerOrderId: capturedOrderId);
 
-            // The signed PayPal webhook remains the source of truth for payment status.
+            if (string.Equals(status, "COMPLETED", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(captureId) &&
+                TryGetCaptureAmount(root, out var capturedAmount, out var capturedCurrency))
+            {
+                var verified = new VerifiedPaymentNotification(
+                    "PAYPAL",
+                    $"capture:{captureId}",
+                    "PAYMENT.CAPTURE.COMPLETED",
+                    orderNumber,
+                    capturedAmount,
+                    capturedCurrency,
+                    IsSuccess: true,
+                    status,
+                    captureId,
+                    capturedOrderId,
+                    root.GetRawText());
+
+                await orderService.HandlePaymentNotificationAsync(verified, cancellationToken);
+            }
+
             return new PayPalCaptureResponseDto(capturedOrderId, status, captureId);
         }
         catch (PaymentProcessingException exception)
@@ -271,6 +290,47 @@ public sealed class PaymentProcessingService(
             throw;
         }
     }
+    private static bool TryGetCaptureAmount(
+        System.Text.Json.JsonElement root,
+        out decimal amount,
+        out string currency)
+    {
+        amount = 0m;
+        currency = string.Empty;
+
+        if (!root.TryGetProperty("purchase_units", out var units) ||
+            units.ValueKind != System.Text.Json.JsonValueKind.Array ||
+            units.GetArrayLength() == 0 ||
+            !units[0].TryGetProperty("payments", out var payments) ||
+            !payments.TryGetProperty("captures", out var captures) ||
+            captures.ValueKind != System.Text.Json.JsonValueKind.Array ||
+            captures.GetArrayLength() == 0 ||
+            !captures[0].TryGetProperty("amount", out var amountEl))
+        {
+            return false;
+        }
+
+        var valueText = amountEl.TryGetProperty("value", out var valueProp)
+            ? valueProp.GetString()
+            : null;
+        var currencyText = amountEl.TryGetProperty("currency_code", out var currencyProp)
+            ? currencyProp.GetString()
+            : null;
+
+        if (string.IsNullOrWhiteSpace(currencyText) ||
+            !decimal.TryParse(
+                valueText,
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out amount))
+        {
+            return false;
+        }
+
+        currency = currencyText;
+        return true;
+    }
+
 
     private Task RecordPaymentAttemptAsync(
         string? orderNumber,

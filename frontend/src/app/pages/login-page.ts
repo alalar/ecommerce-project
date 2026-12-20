@@ -15,6 +15,7 @@ export class LoginPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  readonly showPassword = signal(false);
   readonly loading = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly returnUrl = this.safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));

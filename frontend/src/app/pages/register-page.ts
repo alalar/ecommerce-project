@@ -18,6 +18,7 @@ export class RegisterPage {
   private readonly route = inject(ActivatedRoute);
   private readonly locale = inject(LocaleService);
 
+  readonly showPassword = signal(false);
   readonly loading = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly returnUrl = this.safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));

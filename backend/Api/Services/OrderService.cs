@@ -8,6 +8,7 @@ using Api.DTOs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
+
 namespace Api.Services;
 
 public enum OrderFailure
@@ -144,7 +145,8 @@ public sealed class OrderService(
     IShippingQuoteService shippingQuoteService,
     IOptions<CheckoutOptions> checkoutOptions,
     IOptions<LocalizationOptions> localizationOptions,
-    IOptions<StoreOptions> storeOptions) : IOrderService
+    IOptions<StoreOptions> storeOptions,
+    IOrderEmailService? orderEmailService = null) : IOrderService
 {
     private const long MaximumAnnualSequence = 9_999_999_999;
     private readonly string defaultLanguage = localizationOptions.Value.DefaultLanguage;
@@ -690,6 +692,7 @@ public sealed class OrderService(
 
         var now = DateTime.UtcNow;
         var result = PaymentNotificationResult.Processed;
+        var shouldSendReceipt = false;
 
         if (order.OrderStatus == "PendingPayment" &&
             order.ReservationExpiresAtUtc is DateTime expiresAt &&
@@ -705,7 +708,11 @@ public sealed class OrderService(
                     .SetProperty(item => item.PaymentTransactionId, notification.PaymentTransactionId),
                     cancellationToken);
 
-            if (paid == 0)
+            if (paid == 1)
+            {
+                shouldSendReceipt = true;
+            }
+            else if (paid == 0)
             {
                 var latestStatus = await context.OrderHeaders
                     .AsNoTracking()
@@ -770,6 +777,20 @@ public sealed class OrderService(
             true));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        if (shouldSendReceipt)
+        {
+            var paidOrder = await context.OrderHeaders
+                .AsNoTracking()
+                .Include(item => item.PaymentMethod)
+                .Include(item => item.Details)
+                .SingleAsync(item => item.Id == order.Id, cancellationToken);
+
+            await orderEmailService.SendOrderReceiptAsync(
+                ToDetailsDto(paidOrder, paidOrder.Details, paidOrder.PaymentMethod!),
+                cancellationToken);
+        }
+
         return result;
         }
         catch (DbUpdateException)

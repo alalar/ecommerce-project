@@ -8,11 +8,15 @@ export const internationalPhoneValidator: ValidatorFn = (
     return null;
   }
 
-  const isValid = phone.startsWith('+34')
-    ? /^\+34[6789]\d{8}$/.test(phone)
-    : /^\+[1-9]\d{7,14}$/.test(phone);
+  const isValid = /^[6789]\d{8}$/.test(phone)
+    ? true
+    : phone.startsWith('+34')
+      ? /^\+34[6789]\d{8}$/.test(phone)
+      : /^\+[1-9]\d{7,14}$/.test(phone);
+
   return isValid ? null : { internationalPhone: true };
 };
+
 
 export const postalAddressValidator: ValidatorFn = (
   control: AbstractControl,
